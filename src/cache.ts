@@ -1,3 +1,5 @@
+export const PUBLIC_CACHE_TAG = "composer-public";
+
 async function hashToken(token: string): Promise<string> {
   const data = new TextEncoder().encode(token);
   const hash = await crypto.subtle.digest("SHA-256", data);
@@ -10,8 +12,11 @@ export function extractBearerToken(request: Request): string | undefined {
     return authHeader.slice(7);
   }
   if (authHeader?.startsWith("Basic ")) {
-    const decoded = atob(authHeader.slice(6));
-    return decoded.split(":")[1];
+    try {
+      return atob(authHeader.slice(6)).split(":")[1];
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }

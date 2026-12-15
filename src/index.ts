@@ -1,5 +1,10 @@
 import { Hono } from "hono";
-import { enqueueSyncForAllTokens, processSyncToken, type QueueMessage } from "./sync";
+import {
+  enqueueSyncForAllTokens,
+  processPublicSync,
+  processSyncToken,
+  type QueueMessage,
+} from "./sync";
 import { processDownload } from "./download";
 import {
   processChecksumBackfill,
@@ -70,6 +75,9 @@ export default {
     for (const message of batch.messages) {
       try {
         switch (message.body.type) {
+          case "sync-public":
+            await processPublicSync(env, ctx);
+            break;
           case "sync-token":
             await processSyncToken(message.body.tokenId, env, ctx);
             break;

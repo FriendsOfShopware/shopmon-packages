@@ -13,7 +13,7 @@ export async function processDownload(message: DownloadPackageMessage, env: Clou
   if (!object) {
     // Download from upstream
     let response = await fetch(downloadUrl, {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
       redirect: "manual",
     });
 

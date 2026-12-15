@@ -37,7 +37,7 @@ The manifest uses **XXH128 (XXH3-128, seed 0)**, encoded as 32 lowercase hexadec
 }
 ```
 
-Paths are preserved exactly as stored in the ZIP, including any top-level plugin directory. Directory entries are omitted; empty files are included. Checksums cover contents, not permissions or other ZIP metadata. Manifests are stored in R2 and publicly readable without authentication at `/api/public/checksums/{vendor}/{name}/{version}`; the Composer ZIP download endpoint remains authenticated and unchanged.
+Paths are preserved exactly as stored in the ZIP, including any top-level plugin directory. Directory entries are omitted; empty files are included. Checksums cover contents, not permissions or other ZIP metadata. Manifests are stored in R2 and publicly readable without authentication at `/api/public/checksums/{vendor}/{name}/{version}`. Composer ZIP access is checked separately for each version.
 
 Successful checksum responses use `Cache-Control: public, max-age=31536000, immutable` (one year) and include the R2 object's `ETag`. Missing manifests return `404` with `Cache-Control: no-store`, so a later backfill can make them available. HTTP caching is not literally permanent—caches may evict entries—but clients can reuse a versioned manifest for a year without revalidation. Treat published manifests as immutable: replacing one at the same URL can leave clients with the previous cached contents.
 
@@ -138,11 +138,19 @@ npm run deploy
 
 ## API
 
-### Composer Endpoints (Bearer token auth)
+### Composer Endpoints
+
+Without credentials, Composer can access versions listed by [Shopware’s anonymous index](https://packages.shopware.com/packages.json) with a public plugin download URL (`/download` with a `downloadUrl` under `/packages/public/plugins/`). The index also lists dependency URLs that require authentication, which the mirror excludes from anonymous access.
+
+The hourly job and admin `GET /api/sync` refresh the public version list in R2 even with no registered tokens. The list starts empty. Conditional writes prevent overlapping syncs from restoring an older list. New ZIPs become available as the download queue processes them.
+
+Cloudflare can cache successful anonymous Composer responses for 60 seconds, with separate variants by Authorization header. Publishing a new list triggers a purge of the `composer-public` cache tag. If a purge is delayed, cached downloads can remain available until expiry. Anonymous requests reaching the Worker are limited to 240 per IP per minute per Cloudflare location before reading R2. Excess requests receive HTTP 429.
+
+Registered Bearer and Basic credentials retain their token-specific scope. Invalid credentials return HTTP 401.
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/packages.json` | List available packages for the token |
+| `GET` | `/packages.json` | List packages available to the caller |
 | `GET` | `/p2/{vendor/name}.json` | Package metadata |
 | `GET` | `/download/{vendor/name}/{version}` | Download a package zip |
 
@@ -181,7 +189,7 @@ Add the mirror as a repository in your `composer.json` (or `auth.json`):
 }
 ```
 
-Authenticate using a registered token:
+For private packages, authenticate using a registered token:
 
 ```bash
 composer config --auth bearer.packages.fos.gg <your-token>

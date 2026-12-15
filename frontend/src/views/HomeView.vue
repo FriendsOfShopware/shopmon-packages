@@ -106,7 +106,7 @@ onMounted(load);
     ]
 }</code></pre>
 			<p class="border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-terminal-muted">
-				auth: composer config --auth bearer.{{ mirrorUrl.replace("https://", "") }} &lt;token&gt;
+				For private packages: composer config --auth bearer.{{ mirrorUrl.replace("https://", "") }} &lt;token&gt;
 			</p>
 		</div>
 	</section>
