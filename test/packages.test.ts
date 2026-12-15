@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createExecutionContext, env, SELF } from "cloudflare:test";
 import worker from "../src/index";
 
@@ -39,6 +39,30 @@ describe("composer package registry", () => {
       version: "2.0.0",
     });
     await seedR2("store/my-plugin", "1.2.0", "fake-zip-content");
+  });
+
+  it.each([
+    ["/api/public/packages", "first-unconstrained", 2],
+    ["/api/public/packages/store/my-plugin", "first-unconstrained", 1],
+    ["/p2/store/my-plugin.json", "first-primary", 2],
+  ] as const)("uses one D1 session for %s", async (path, constraint, queries) => {
+    const session = env.DB.withSession(constraint);
+    const prepare = vi.spyOn(session, "prepare");
+    const withSession = vi.spyOn(env.DB, "withSession").mockReturnValue(session);
+    try {
+      const response = await worker.fetch(
+        new Request(`http://localhost${path}`, {
+          headers: path.startsWith("/p2/") ? { Authorization: "Bearer registry-token" } : {},
+        }),
+        env,
+        createExecutionContext(),
+      );
+      expect(response.status).toBe(200);
+      expect(withSession.mock.calls).toEqual([[constraint]]);
+      expect(prepare).toHaveBeenCalledTimes(queries);
+    } finally {
+      withSession.mockRestore();
+    }
   });
 
   it("GET /packages.json returns metadata-url and available packages", async () => {

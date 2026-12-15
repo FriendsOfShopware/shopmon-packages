@@ -111,6 +111,8 @@ Create the D1 database and R2 bucket, then run migrations:
 npx cf d1 migrations apply <DATABASE_ID> --dir drizzle
 ```
 
+To serve package reads from replicas, enable [D1 read replication](https://developers.cloudflare.com/d1/best-practices/read-replication/#enable-read-replication) in each database’s settings. Public listings, details and anonymous Composer metadata can briefly lag behind updates. Authenticated Composer requests check the token on the primary and reuse that session for metadata. Without replication, all queries use the primary.
+
 Set the `API_TOKEN` secret for admin API authentication:
 
 ```bash

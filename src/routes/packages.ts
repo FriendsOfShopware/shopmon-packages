@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
-import { db, packages } from "../db/db";
+import { createReadSession, packages } from "../db/db";
 import { extractBearerToken, withCacheHeaders } from "../cache";
 
 import type { AuthEnv } from "../middleware/auth";
@@ -40,6 +40,7 @@ export async function getPackageMetadata(c: AuthContext) {
     return c.notFound();
   }
 
+  const db = c.get("readDb") ?? createReadSession(c.env.DB, "first-unconstrained");
   const allVersions = await db.select().from(packages).where(eq(packages.name, packageName));
 
   // Filter to only versions the caller has access to
