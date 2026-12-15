@@ -10,8 +10,11 @@ export function extractBearerToken(request: Request): string | undefined {
     return authHeader.slice(7);
   }
   if (authHeader?.startsWith("Basic ")) {
-    const decoded = atob(authHeader.slice(6));
-    return decoded.split(":")[1];
+    try {
+      return atob(authHeader.slice(6)).split(":")[1];
+    } catch {
+      return undefined;
+    }
   }
   return undefined;
 }

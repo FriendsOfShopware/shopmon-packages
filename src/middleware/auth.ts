@@ -2,25 +2,25 @@ import { createMiddleware } from "hono/factory";
 import { eq } from "drizzle-orm";
 import { db, tokens } from "../db/db";
 
-type TokenRow = typeof tokens.$inferSelect;
+import { PUBLIC_SCOPE_KEY } from "../sync";
+import { extractBearerToken } from "../cache";
 
-type AuthEnv = {
+export type AuthEnv = {
   Bindings: CloudflareBindings;
-  Variables: { token: TokenRow };
+  Variables: { scope: Record<string, string[]> };
 };
 
 export const authMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
-  const authHeader = c.req.header("Authorization");
-
-  let bearerToken: string | undefined;
-
-  if (authHeader?.startsWith("Bearer ")) {
-    bearerToken = authHeader.slice(7);
-  } else if (authHeader?.startsWith("Basic ")) {
-    const decoded = atob(authHeader.slice(6));
-    bearerToken = decoded.split(":")[1];
+  if (c.req.header("Authorization") === undefined) {
+    const snapshot = await c.env.PACKAGES_BUCKET.get(PUBLIC_SCOPE_KEY);
+    c.set("scope", snapshot ? await snapshot.json<Record<string, string[]>>() : {});
+    await next();
+    c.header("Vary", "Authorization");
+    c.header("Cache-Control", "no-store");
+    return;
   }
 
+  const bearerToken = extractBearerToken(c.req.raw);
   if (!bearerToken) {
     return c.text("Unauthorized", 401);
   }
@@ -31,6 +31,6 @@ export const authMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
     return c.text("Unauthorized", 401);
   }
 
-  c.set("token", token);
+  c.set("scope", token.packages);
   await next();
 });

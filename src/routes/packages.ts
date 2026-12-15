@@ -1,19 +1,18 @@
 import type { Context } from "hono";
 import { eq } from "drizzle-orm";
-import { db, tokens, packages } from "../db/db";
+import { db, packages } from "../db/db";
 import { extractBearerToken, withCacheHeaders } from "../cache";
 
-type AuthContext = Context<{
-  Bindings: CloudflareBindings;
-  Variables: { token: typeof tokens.$inferSelect };
-}>;
+import type { AuthEnv } from "../middleware/auth";
+
+type AuthContext = Context<AuthEnv>;
 
 export async function getPackagesJson(c: AuthContext) {
-  const token = c.get("token");
+  const scope = c.get("scope");
 
   const response = c.json({
     "metadata-url": "/p2/%package%.json",
-    "available-packages": Object.keys(token.packages).sort(),
+    "available-packages": Object.keys(scope).sort(),
     ...(c.env.SECURITY_ADVISORIES_URL
       ? {
           "security-advisories": {
@@ -32,18 +31,18 @@ export async function getPackagesJson(c: AuthContext) {
 }
 
 export async function getPackageMetadata(c: AuthContext) {
-  const token = c.get("token");
+  const scope = c.get("scope");
   const packageName = c.req.path.replace("/p2/", "").replace(".json", "");
 
-  // Check if token has access to this package
-  const allowedVersions = token.packages[packageName];
-  if (!allowedVersions) {
+  // Check if the caller has access to this package
+  const allowedVersions = scope[packageName];
+  if (!Array.isArray(allowedVersions)) {
     return c.notFound();
   }
 
   const allVersions = await db.select().from(packages).where(eq(packages.name, packageName));
 
-  // Filter to only versions this token has access to
+  // Filter to only versions the caller has access to
   const versionList = allVersions
     .filter((pkg) => allowedVersions.includes(pkg.version))
     .map((pkg) => {
@@ -73,16 +72,18 @@ export async function getPackageMetadata(c: AuthContext) {
 }
 
 export async function downloadPackage(c: AuthContext) {
-  const token = c.get("token");
+  const scope = c.get("scope");
   const path = c.req.path.replace("/download/", "");
   const lastSlash = path.lastIndexOf("/");
   const name = path.substring(0, lastSlash);
   const version = path.substring(lastSlash + 1);
 
-  // Check if token has access to this package+version
-  const allowedVersions = token.packages[name];
-  if (!allowedVersions || !allowedVersions.includes(version)) {
-    return c.text("Forbidden", 403);
+  // Check if the caller has access to this package+version
+  const allowedVersions = scope[name];
+  if (!Array.isArray(allowedVersions) || !allowedVersions.includes(version)) {
+    return c.req.header("Authorization") === undefined
+      ? c.text("Unauthorized", 401)
+      : c.text("Forbidden", 403);
   }
 
   const r2Key = `packages/${name}/${version}.zip`;

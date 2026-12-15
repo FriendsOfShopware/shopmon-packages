@@ -103,9 +103,11 @@ describe("caching", () => {
     }
   });
 
-  it("should reject unauthenticated and invalid-token requests", async () => {
+  it("should allow anonymous access but reject invalid credentials", async () => {
     const res1 = await SELF.fetch("http://localhost/packages.json");
-    expect(res1.status).toBe(401);
+    expect(res1.status).toBe(200);
+    expect(res1.headers.get("Vary")).toBe("Authorization");
+    expect(res1.headers.get("Cache-Control")).toBe("no-store");
 
     const res2 = await SELF.fetch("http://localhost/packages.json", {
       headers: { Authorization: "Bearer invalid-token" },
