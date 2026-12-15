@@ -1,6 +1,6 @@
 import type { Context } from "hono";
 import { eq, max, sql } from "drizzle-orm";
-import { db, packages, tokens } from "../db/db";
+import { createReadSession, packages, tokens } from "../db/db";
 
 type PublicPackage = {
   name: string;
@@ -44,6 +44,7 @@ function compareVersionsDesc(a: string, b: string): number {
 export async function getPublicPackageDetail(c: Context<{ Bindings: CloudflareBindings }>) {
   const name = `${c.req.param("vendor")}/${c.req.param("name")}`;
 
+  const db = createReadSession(c.env.DB, "first-unconstrained");
   const rows = await db
     .select({ version: packages.version, composerJson: packages.composerJson })
     .from(packages)
@@ -91,6 +92,7 @@ export async function getPublicPackageDetail(c: Context<{ Bindings: CloudflareBi
 }
 
 export async function listPublicPackages(c: Context<{ Bindings: CloudflareBindings }>) {
+  const db = createReadSession(c.env.DB, "first-unconstrained");
   const rows = await db
     .select({
       name: packages.name,

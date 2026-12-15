@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll } from "vitest";
+import { describe, it, expect, beforeAll, vi } from "vitest";
 import { createExecutionContext, env, SELF } from "cloudflare:test";
 import worker from "../src/index";
+import { PUBLIC_SCOPE_KEY } from "../src/sync";
 
 async function seedToken(token: string, packages: Record<string, string[]>) {
   await env.DB.prepare("INSERT INTO tokens (token, source, packages) VALUES (?, ?, ?)")
@@ -38,8 +39,40 @@ describe("composer package registry", () => {
       name: "store/other-plugin",
       version: "2.0.0",
     });
+    await env.PACKAGES_BUCKET.put(
+      PUBLIC_SCOPE_KEY,
+      JSON.stringify({ scope: { "store/my-plugin": ["1.2.0"] } }),
+    );
     await seedR2("store/my-plugin", "1.2.0", "fake-zip-content");
   });
+
+  it.each([
+    ["/api/public/packages", false, "first-unconstrained", 2],
+    ["/api/public/packages/store/my-plugin", false, "first-unconstrained", 1],
+    ["/p2/store/my-plugin.json", false, "first-unconstrained", 1],
+    ["/p2/store/my-plugin.json", true, "first-primary", 2],
+  ] as const)(
+    "uses one D1 session for %s (authenticated=%s)",
+    async (path, authenticated, constraint, queries) => {
+      const session = env.DB.withSession(constraint);
+      const prepare = vi.spyOn(session, "prepare");
+      const withSession = vi.spyOn(env.DB, "withSession").mockReturnValue(session);
+      try {
+        const response = await worker.fetch(
+          new Request(`http://localhost${path}`, {
+            headers: authenticated ? { Authorization: "Bearer registry-token" } : {},
+          }),
+          env,
+          createExecutionContext(),
+        );
+        expect(response.status).toBe(200);
+        expect(withSession.mock.calls).toEqual([[constraint]]);
+        expect(prepare).toHaveBeenCalledTimes(queries);
+      } finally {
+        withSession.mockRestore();
+      }
+    },
+  );
 
   it("GET /packages.json returns metadata-url and available packages", async () => {
     const res = await SELF.fetch("http://localhost/packages.json", {
