@@ -44,6 +44,10 @@ export default defineConfig((ctx) => {
 							? "https://shopmon.staging.fos.gg/api/advisories/composer"
 							: "https://shopmon.fos.gg/api/advisories/composer"),
 				),
+				ANONYMOUS_LIMIT: bindings.rateLimit({
+					namespace: staging ? "50151" : "50150",
+					simple: { limit: 240, period: 60 },
+				}),
 				DB: bindings.d1({
 					name: `packages-mirror${suffix}`,
 					id: staging ? STAGING_DB_ID : PROD_DB_ID,

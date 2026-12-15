@@ -1,3 +1,5 @@
+export const PUBLIC_CACHE_TAG = "composer-public";
+
 async function hashToken(token: string): Promise<string> {
   const data = new TextEncoder().encode(token);
   const hash = await crypto.subtle.digest("SHA-256", data);

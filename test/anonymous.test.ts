@@ -1,3 +1,4 @@
+import worker from "../src/index";
 import { env as testEnv, SELF } from "cloudflare:test";
 import { afterEach, expect, it, vi } from "vitest";
 import {
@@ -19,6 +20,8 @@ it("queues a public sync even with no registered tokens", async () => {
 });
 
 it("mirrors public plugin versions without granting access to other cached ZIPs", async () => {
+  const purge = vi.fn().mockResolvedValue({ success: true, errors: [] });
+  const ctx = { cache: { purge } };
   const name = "store.shopware.com/example";
   const dependency = "vendor/dependency";
   const url =
@@ -47,7 +50,7 @@ it("mirrors public plugin versions without granting access to other cached ZIPs"
   }
   const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json(payload));
   const send = vi.spyOn(env.DOWNLOAD_QUEUE, "sendBatch");
-  await processPublicSync(env);
+  await processPublicSync(env, ctx);
   expect(fetch).toHaveBeenCalledWith("https://packages.shopware.com/packages.json");
   const jobs = [...send.mock.calls[0][0]];
   expect(jobs).toHaveLength(1);
@@ -61,10 +64,16 @@ it("mirrors public plugin versions without granting access to other cached ZIPs"
   expect(await index.json()).toMatchObject({ "available-packages": [name] });
   const metadata = await SELF.fetch(`https://mirror.test/p2/${name}.json`);
   const downloadUrl = `https://mirror.test/download/${name}/1.0.0`;
+  expect(metadata.headers.get("Cache-Tag")).toContain(`p-${name}`);
   expect(await metadata.json()).toEqual({
     packages: { [name]: [{ ...plugin, dist: { url: downloadUrl, type: "zip" } }] },
   });
   const download = await SELF.fetch(downloadUrl);
+  for (const res of [index, metadata, download]) {
+    expect(res.headers.get("Cache-Control")).toContain("s-maxage=60");
+    expect(res.headers.get("Vary")).toBe("Authorization");
+    expect(res.headers.get("Cache-Tag")).toContain("composer-public");
+  }
   expect(new Uint8Array(await download.arrayBuffer())).toEqual(zip);
   for (const cached of [name, dependency]) {
     expect((await SELF.fetch(`https://mirror.test/download/${cached}/2.0.0`)).status).toBe(401);
@@ -73,8 +82,46 @@ it("mirrors public plugin versions without granting access to other cached ZIPs"
   const refresh = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValueOnce(Response.json({ packages: {} }));
-  await processPublicSync(env);
+  await processPublicSync(env, ctx);
   refresh.mockRestore();
+  expect(purge).toHaveBeenCalledTimes(2);
+  expect(purge).toHaveBeenLastCalledWith({ tags: ["composer-public"] });
   expect((await SELF.fetch(downloadUrl)).status).toBe(401);
   expect((await SELF.fetch(`https://mirror.test/p2/${name}.json`)).status).toBe(404);
+});
+
+it("rejects an older public sync even when the newer list is unchanged", async () => {
+  const ctx = { cache: { purge: vi.fn().mockResolvedValue({ success: true, errors: [] }) } };
+  const empty = () => Response.json({ packages: {} });
+  const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(empty());
+  await processPublicSync(env, ctx);
+  const paused = Promise.withResolvers<Response>();
+  const started = Promise.withResolvers<void>();
+  fetch
+    .mockImplementationOnce(() => {
+      started.resolve();
+      return paused.promise;
+    })
+    .mockResolvedValueOnce(empty());
+  const older = processPublicSync(env, ctx);
+  await started.promise;
+  await processPublicSync(env, ctx);
+  paused.resolve(empty());
+  await expect(older).rejects.toThrow("Concurrent public sync");
+  expect(ctx.cache.purge).toHaveBeenCalledTimes(2);
+});
+
+it("limits anonymous misses before reading R2", async () => {
+  const limit = vi.spyOn(env.ANONYMOUS_LIMIT, "limit").mockResolvedValue({ success: false });
+  const read = vi.spyOn(env.PACKAGES_BUCKET, "get");
+  const response = await worker.fetch(
+    new Request("https://mirror.test/packages.json", {
+      headers: { "CF-Connecting-IP": "192.0.2.5" },
+    }),
+    env,
+  );
+  expect(limit).toHaveBeenCalledWith({ key: "192.0.2.5" });
+  expect(response.status).toBe(429);
+  expect(response.headers.get("Cache-Control")).toBe("no-store");
+  expect(read).not.toHaveBeenCalled();
 });

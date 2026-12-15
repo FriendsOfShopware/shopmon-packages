@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { db, tokens, packages } from "./db/db";
-import { purgeByToken } from "./cache";
+import { PUBLIC_CACHE_TAG, purgeByCacheTags, purgeByToken } from "./cache";
 import { sendInBatches } from "./queue";
 import type { BackfillChecksumsMessage, GenerateChecksumsMessage } from "./checksum-backfill";
 
@@ -103,7 +103,8 @@ export async function processSyncToken(
 
 export const PUBLIC_SCOPE_KEY = "composer/public-versions.json";
 
-export async function processPublicSync(env: CloudflareBindings) {
+export async function processPublicSync(env: CloudflareBindings, ctx: Partial<ExecutionContext>) {
+  const previous = await env.PACKAGES_BUCKET.head(PUBLIC_SCOPE_KEY);
   const response = await fetch("https://packages.shopware.com/packages.json");
   if (!response.ok) throw new Error(`Public package sync failed: ${response.status}`);
   const data = (await response.json()) as UpstreamResponse;
@@ -125,7 +126,15 @@ export async function processPublicSync(env: CloudflareBindings) {
 
   const scope = await enqueueMissingPackages(data, env);
   // Replace the full list so delisted versions lose access even if their ZIP remains.
-  await env.PACKAGES_BUCKET.put(PUBLIC_SCOPE_KEY, JSON.stringify(scope));
+  // A unique revision changes the ETag even if two refreshes have identical lists.
+  // On a conflict the queue retries the entire sync with fresh upstream data.
+  const published = await env.PACKAGES_BUCKET.put(
+    PUBLIC_SCOPE_KEY,
+    JSON.stringify({ revision: crypto.randomUUID(), scope }),
+    { onlyIf: previous ? { etagMatches: previous.etag } : { etagDoesNotMatch: "*" } },
+  );
+  if (!published) throw new Error("Concurrent public sync changed the snapshot");
+  await purgeByCacheTags([PUBLIC_CACHE_TAG], env, ctx);
 }
 
 async function enqueueMissingPackages(

@@ -68,6 +68,7 @@ export async function getPackageMetadata(c: AuthContext) {
   if (bearerToken) {
     return withCacheHeaders(bearerToken, response, [`p-${packageName}`]);
   }
+  response.headers.set("Cache-Tag", `p-${packageName}`);
   return response;
 }
 

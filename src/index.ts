@@ -76,7 +76,7 @@ export default {
       try {
         switch (message.body.type) {
           case "sync-public":
-            await processPublicSync(env);
+            await processPublicSync(env, ctx);
             break;
           case "sync-token":
             await processSyncToken(message.body.tokenId, env, ctx);

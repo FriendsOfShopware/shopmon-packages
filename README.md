@@ -142,7 +142,9 @@ npm run deploy
 
 Without credentials, Composer can access versions listed by [Shopware’s anonymous index](https://packages.shopware.com/packages.json) with a public plugin download URL (`/download` with a `downloadUrl` under `/packages/public/plugins/`). The index also lists dependency URLs that require authentication, which the mirror excludes from anonymous access.
 
-The hourly job and admin `GET /api/sync` refresh the public version list in R2 even with no registered tokens. The list starts empty. After a successful refresh, removed versions are no longer available anonymously. New ZIPs become available as the download queue processes them.
+The hourly job and admin `GET /api/sync` refresh the public version list in R2 even with no registered tokens. The list starts empty. Conditional writes prevent overlapping syncs from restoring an older list. New ZIPs become available as the download queue processes them.
+
+Cloudflare can cache successful anonymous Composer responses for 60 seconds, with separate variants by Authorization header. Publishing a new list triggers a purge of the `composer-public` cache tag. If a purge is delayed, cached downloads can remain available until expiry. Anonymous requests reaching the Worker are limited to 240 per IP per minute per Cloudflare location before reading R2. Excess requests receive HTTP 429.
 
 Registered Bearer and Basic credentials retain their token-specific scope. Invalid credentials return HTTP 401.
 
