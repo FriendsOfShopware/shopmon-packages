@@ -9,11 +9,11 @@ reads per ZIP entry. Large packages such as SwagCommercial (5,738 entries,
 ~17k range reads) never finished checksum generation inside a queue
 invocation, so their ZIP landed in R2 but the version was never published.
 
-Validation mirrors the old implementation: at most 10,000 entries and
-512 MiB uncompressed, duplicate/unsafe paths and encrypted entries are
-rejected, declared sizes are verified while streaming each entry through
-XXH3-128 in 64 KiB chunks, and CRC errors from the `zip` crate abort the
-manifest.
+The module checks the 30,000-entry limit (including directories) before
+hashing. It rejects duplicate or unsafe paths, encrypted entries, CRC
+errors, and archives exceeding 512 MiB of uncompressed file contents.
+It verifies declared sizes while streaming each file through XXH3-128
+using one reusable 64 KiB buffer.
 
 ## Rebuild
 

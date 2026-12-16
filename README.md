@@ -45,7 +45,7 @@ Successful checksum responses use `Cache-Control: public, max-age=31536000, immu
 curl https://packages.fos.gg/api/public/checksums/store/my-plugin/1.2.0
 ```
 
-Files are decompressed and hashed incrementally using bounded R2 range reads. Invalid/corrupt archives, encrypted files, unsafe or duplicate paths, and archives exceeding the processing limits (10,000 entries, 512 MiB total uncompressed contents, 8 MiB per range read) are rejected without publishing a new package in D1. A package is published only after both objects are stored. Retried download jobs recover missing manifests from the existing ZIP without downloading it again.
+The Worker reads the ZIP from R2 once and checks the entry count before hashing. Each archive can contain up to 30,000 entries, including directories, and 512 MiB of uncompressed file contents. The Worker decompresses and hashes files in 64 KiB chunks. It rejects corrupt archives, encrypted files, unsafe or duplicate paths, and archives above either limit. A package is published in D1 only after both objects are stored. Retried download jobs recover missing manifests from the existing ZIP without downloading it again.
 
 ### Backfill existing ZIPs
 
