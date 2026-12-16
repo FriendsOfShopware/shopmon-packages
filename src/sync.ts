@@ -1,7 +1,7 @@
 import { eq, inArray } from "drizzle-orm";
 import { db, tokens, packages } from "./db/db";
 import { PUBLIC_CACHE_TAG, purgeByCacheTags } from "./cache";
-import { sendInBatches } from "./queue";
+import { queueDownloads } from "./download-jobs";
 import type { BackfillChecksumsMessage, GenerateChecksumsMessage } from "./checksum-backfill";
 
 interface UpstreamPackageVersion {
@@ -27,6 +27,9 @@ export interface DownloadPackageMessage {
   composerJson: Record<string, unknown>;
   downloadUrl: string;
   token?: string;
+  // Jobs already in the queue during rollout have no claim.
+  claimId?: string;
+  sourceId?: number;
 }
 
 export interface PurgePackageCacheMessage {
@@ -82,7 +85,7 @@ export async function processSyncToken(tokenId: number, env: CloudflareBindings)
   }
 
   const data = (await response.json()) as UpstreamResponse;
-  const tokenPackages = await enqueueMissingPackages(data, env, token.token);
+  const tokenPackages = await enqueueMissingPackages(data, env, token);
 
   await db
     .update(tokens)
@@ -134,7 +137,7 @@ export async function processPublicSync(env: CloudflareBindings, ctx: Partial<Ex
 async function enqueueMissingPackages(
   data: UpstreamResponse,
   env: CloudflareBindings,
-  token?: string,
+  token?: { id: number; token: string },
 ) {
   const tokenPackages: Record<string, string[]> = {};
 
@@ -171,13 +174,13 @@ async function enqueueMissingPackages(
           version: versionStr,
           composerJson: composerData as Record<string, unknown>,
           downloadUrl: composerData.dist.url,
-          token,
+          token: token?.token,
         },
       });
     }
   }
 
-  await sendInBatches(env.DOWNLOAD_QUEUE, downloadBatch);
+  await queueDownloads(env, downloadBatch, token?.id ?? 0);
 
   return tokenPackages;
 }

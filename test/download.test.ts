@@ -74,7 +74,17 @@ describe("package download checksums", () => {
 
   it("does not publish invalid ZIPs or write a manifest", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("not a ZIP"));
-    await expect(processDownload(message("3.0.0"), env)).rejects.toThrow();
+    const get = vi.spyOn(env.PACKAGES_BUCKET, "get");
+    await processDownload(message("3.0.0"), env);
+    await processDownload(message("3.0.0"), env);
+    expect(get).toHaveBeenCalledTimes(1);
+    const failure = await env.DB.prepare("SELECT etag, reason FROM checksum_failures WHERE key = ?")
+      .bind(keys("3.0.0").zip)
+      .first();
+    expect(failure).toMatchObject({
+      etag: (await env.PACKAGES_BUCKET.head(keys("3.0.0").zip))!.etag,
+      reason: expect.any(String),
+    });
     expect(await published("3.0.0")).toBeNull();
     expect(await env.PACKAGES_BUCKET.head(keys("3.0.0").checksums)).toBeNull();
   });

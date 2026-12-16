@@ -1,4 +1,11 @@
-import { sqliteTable, text, integer, uniqueIndex, index } from "drizzle-orm/sqlite-core";
+import {
+  sqliteTable,
+  text,
+  integer,
+  uniqueIndex,
+  index,
+  primaryKey,
+} from "drizzle-orm/sqlite-core";
 
 export const tokens = sqliteTable(
   "tokens",
@@ -30,3 +37,30 @@ export const packages = sqliteTable(
   },
   (table) => [uniqueIndex("packages_name_version_idx").on(table.name, table.version)],
 );
+
+export const downloadJobs = sqliteTable(
+  "download_jobs",
+  {
+    name: text("name").notNull(),
+    version: text("version").notNull(),
+    claimId: text("claim_id").notNull(),
+    expiresAt: integer("expires_at").notNull(),
+    rejectedSources: text("rejected_sources", { mode: "json" })
+      .notNull()
+      .default([])
+      .$type<number[]>(),
+    resetAt: integer("reset_at").notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.name, table.version] }),
+    index("download_jobs_claim_idx").on(table.claimId),
+  ],
+);
+
+export const checksumFailures = sqliteTable("checksum_failures", {
+  key: text("key").primaryKey(),
+  etag: text("etag").notNull(),
+  validator: integer("validator").notNull(),
+  reason: text("reason").notNull(),
+  failedAt: integer("failed_at").notNull(),
+});

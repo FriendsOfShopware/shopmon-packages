@@ -16,8 +16,8 @@ function messageBytes(message: MessageSendRequest): number {
  * 256 KB limits of a single sendBatch call. A message that exceeds the batch
  * limit on its own is sent alone and left for the queue to reject.
  */
-export async function sendInBatches(queue: Queue, messages: MessageSendRequest[]): Promise<void> {
-  let batch: MessageSendRequest[] = [];
+export function* queueBatches<T extends MessageSendRequest>(messages: T[]) {
+  let batch: T[] = [];
   let batchBytes = 0;
 
   for (const message of messages) {
@@ -26,7 +26,7 @@ export async function sendInBatches(queue: Queue, messages: MessageSendRequest[]
       batch.length > 0 &&
       (batch.length >= MAX_MESSAGES_PER_BATCH || batchBytes + bytes > MAX_BATCH_BYTES)
     ) {
-      await queue.sendBatch(batch);
+      yield batch;
       batch = [];
       batchBytes = 0;
     }
@@ -35,6 +35,10 @@ export async function sendInBatches(queue: Queue, messages: MessageSendRequest[]
   }
 
   if (batch.length > 0) {
-    await queue.sendBatch(batch);
+    yield batch;
   }
+}
+
+export async function sendInBatches(queue: Queue, messages: MessageSendRequest[]): Promise<void> {
+  for (const batch of queueBatches(messages)) await queue.sendBatch(batch);
 }

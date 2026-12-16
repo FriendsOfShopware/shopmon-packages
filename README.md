@@ -19,6 +19,12 @@ A Cloudflare Worker that mirrors and caches Shopware store packages, allowing mu
 - **Storage**: Cloudflare R2
 - **Queue**: Cloudflare Queues for background sync and downloads
 
+## Download queue
+
+Apply `drizzle/0004_download_jobs.sql` before deploying this Worker. Each public or token sync still saves its own version list. Syncs share one D1 reservation per package and version in `download_jobs`. An atomic insert selects the jobs to enqueue, even when multiple syncs run concurrently. A failed queue send releases just that batch. A later sync can reclaim an abandoned job after 30 minutes, and the consumer skips deliveries whose reservation has been replaced or completed.
+
+When Shopware directly denies a download or returns HTTP 400, 401, 403 or 404, the Worker releases the reservation and remembers the rejected source ID for that version. Other tokens and the public sync remain eligible. The rejection list resets six hours after the first denial. Rate limits, server errors, failed redirected downloads and storage failures use normal queue retries.
+
 ## File checksums
 
 Each new package download stores two objects in R2:
@@ -47,6 +53,8 @@ curl https://packages.fos.gg/api/public/checksums/store/my-plugin/1.2.0
 
 The Worker reads the ZIP from R2 once and checks the entry count before hashing. Each archive can contain up to 30,000 entries, including directories, and 512 MiB of uncompressed file contents. The Worker decompresses and hashes files in 64 KiB chunks. It rejects corrupt archives, encrypted files, unsafe or duplicate paths, and archives above either limit. A package is published in D1 only after both objects are stored. Retried download jobs recover missing manifests from the existing ZIP without downloading it again.
 
+A validation error from the checksum module records the R2 key, ETag, validator revision, reason and time in D1 `checksum_failures`. Syncs and backfills skip that archive while the ETag and revision match. The Worker logs `checksum-rejected` and acknowledges the message without publishing a new package. To retry, replace or remove the rejected ZIP in R2, or clear its failure row after correcting the cause. Increment `VALIDATOR` in `src/checksum-failures.ts` when a validator change could accept previously rejected files. Generating a valid manifest clears the old failure.
+
 ### Backfill existing ZIPs
 
 Normal sync skips versions already indexed in D1. After deploying, start a backfill with the admin `API_TOKEN`:
@@ -60,11 +68,11 @@ curl --fail-with-body -X POST \
 The endpoint returns HTTP **202** with `{"message":"Checksum backfill enqueued"}` once the first scan job is queued. Processing continues asynchronously on the existing download queue:
 
 - Scans R2's `packages/` prefix in pages of up to 100 objects, queuing subsequent pages automatically.
-- Queues a checksum job for each `.zip`, including ZIPs not indexed in D1.
-- Skips existing manifests; otherwise reads the ZIP directly from R2 and writes the adjacent `.checksums.json` file. No upstream downloads, Shopware tokens, or D1 updates are involved.
-- Retries failed jobs using the existing queue retry policy. ZIPs deleted after scanning are skipped; invalid archives fail without writing a manifest.
+- Queues a checksum job for each eligible `.zip`, including ZIPs not indexed in D1.
+- Skips existing manifests and previously rejected ZIPs. Reads eligible ZIPs directly from R2 and writes the adjacent `.checksums.json` file. Only the checksum failure records can change in D1.
+- Retries transient failures using the existing queue retry policy. ZIPs deleted after scanning are skipped; invalid archives fail without writing a manifest.
 
-It is safe to rerun the endpoint after an interrupted backfill; existing manifests are not regenerated. Repeated runs still incur R2 listing and queue operations. No database migration or additional binding is required.
+It is safe to rerun the endpoint after an interrupted backfill. Existing manifests are preserved. Repeated runs still incur R2 listing, D1 and queue operations.
 
 Worker logs include `checksum-backfill-page` (scanned/enqueued counts and whether more pages remain), `checksum-backfill-generated`, and `checksum-backfill-missing-zip`. A final scan page does not mean every generation job has finished; monitor the queue backlog and processing errors as well. The endpoint does not currently expose job status.
 

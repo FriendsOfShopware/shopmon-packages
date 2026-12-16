@@ -1,10 +1,12 @@
 import { db, packages } from "./db/db";
-import { createChecksumManifest } from "./checksums";
+import { writeChecksums } from "./checksum-failures";
+import { finishDownload, isCurrentDownload, rejectSource, zipKey } from "./download-jobs";
 import type { DownloadPackageMessage, PurgePackageCacheMessage } from "./sync";
 
 export async function processDownload(message: DownloadPackageMessage, env: CloudflareBindings) {
+  if (!(await isCurrentDownload(message))) return;
   const { name, version, composerJson, downloadUrl, token } = message;
-  const r2Key = `packages/${name}/${version}.zip`;
+  const r2Key = zipKey(message);
 
   const checksumKey = `packages/${name}/${version}.checksums.json`;
   let object = await env.PACKAGES_BUCKET.head(r2Key);
@@ -17,17 +19,32 @@ export async function processDownload(message: DownloadPackageMessage, env: Clou
       redirect: "manual",
     });
 
-    // Follow redirects without auth (redirect target is a pre-signed S3 URL)
+    // Failures on a redirected URL may be temporary, even for a valid license.
+    let redirected = false;
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get("Location");
       if (location) {
+        redirected = true;
         response = await fetch(new URL(location, downloadUrl).toString());
       }
     }
 
     if (!response.ok) {
       const errorMessage = await response.text();
-      if (errorMessage === '"Plugin license not found."') {
+      if (
+        !redirected &&
+        (errorMessage === '"Plugin license not found."' ||
+          [400, 401, 403, 404].includes(response.status))
+      ) {
+        await rejectSource(env, message);
+        console.warn(
+          JSON.stringify({
+            event: "download-source-rejected",
+            name,
+            version,
+            status: response.status,
+          }),
+        );
         return;
       }
       throw new Error(
@@ -45,10 +62,10 @@ export async function processDownload(message: DownloadPackageMessage, env: Clou
 
   // Recover missing manifests on retries without downloading the ZIP again.
   if (!alreadyDownloaded || !(await env.PACKAGES_BUCKET.head(checksumKey))) {
-    const manifest = await createChecksumManifest(env.PACKAGES_BUCKET, object);
-    await env.PACKAGES_BUCKET.put(checksumKey, JSON.stringify(manifest), {
-      httpMetadata: { contentType: "application/json" },
-    });
+    if (!(await writeChecksums(env.PACKAGES_BUCKET, object, checksumKey))) {
+      await finishDownload(message);
+      return;
+    }
   }
 
   // Publish only after both the ZIP and its checksum manifest have been stored.
@@ -59,4 +76,5 @@ export async function processDownload(message: DownloadPackageMessage, env: Clou
     type: "purge-package-cache",
     name,
   } satisfies PurgePackageCacheMessage);
+  await finishDownload(message);
 }

@@ -1,4 +1,4 @@
-import { createChecksumManifest } from "./checksums";
+import { failedZipEtags, writeChecksums } from "./checksum-failures";
 import { sendInBatches } from "./queue";
 
 export interface BackfillChecksumsMessage {
@@ -21,8 +21,10 @@ export async function processChecksumBackfill(
     limit: 100,
     cursor: message.cursor,
   });
-  const jobs = page.objects
-    .filter((object) => object.key.endsWith(".zip"))
+  const archives = page.objects.filter(({ key }) => key.endsWith(".zip"));
+  const blocked = await failedZipEtags(archives.map(({ key }) => key));
+  const jobs = archives
+    .filter(({ key, etag }) => !blocked.has(key) || blocked.get(key) !== etag)
     .map((object) => ({
       body: { type: "generate-checksums", key: object.key } satisfies GenerateChecksumsMessage,
     }));
@@ -66,9 +68,7 @@ export async function processGenerateChecksums(
     return;
   }
 
-  const manifest = await createChecksumManifest(env.PACKAGES_BUCKET, object);
-  await env.PACKAGES_BUCKET.put(checksumKey, JSON.stringify(manifest), {
-    httpMetadata: { contentType: "application/json" },
-  });
-  console.log(JSON.stringify({ event: "checksum-backfill-generated", key }));
+  if (await writeChecksums(env.PACKAGES_BUCKET, object, checksumKey)) {
+    console.log(JSON.stringify({ event: "checksum-backfill-generated", key }));
+  }
 }

@@ -1,5 +1,8 @@
 import zipChecksumsModule from "./wasm/zip-checksums.wasm";
 
+// Only explicit validation errors from the WASM module are permanent for this ZIP.
+export class InvalidZipError extends Error {}
+
 export interface ChecksumManifest {
   algorithm: "xxh128";
   files: Record<string, string>;
@@ -41,7 +44,7 @@ export function checksumZip(zip: Uint8Array): ChecksumManifest {
     const text = new TextDecoder().decode(new Uint8Array(wasm.memory.buffer, output, outputLength));
     const envelope = JSON.parse(text) as Envelope;
     if (!envelope.ok) {
-      throw new Error(envelope.error);
+      throw new InvalidZipError(envelope.error);
     }
     // Re-sort with the same ordering the previous implementation produced.
     const files = Object.fromEntries(

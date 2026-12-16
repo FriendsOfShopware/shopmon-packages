@@ -29,6 +29,13 @@
       "when": 1794047122706,
       "tag": "0003_remove_security_advisories",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797422071504,
+      "tag": "0004_download_jobs",
+      "breakpoints": true
     }
   ]
 }
