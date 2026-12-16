@@ -148,7 +148,11 @@ The hourly job and admin `GET /api/sync` refresh the public version list in R2 e
 
 Cloudflare can cache successful anonymous Composer responses for 60 seconds, with separate variants by Authorization header. Publishing a new list triggers a purge of the `composer-public` cache tag. If a purge is delayed, cached downloads can remain available until expiry. Anonymous requests reaching the Worker are limited to 240 per IP per minute per Cloudflare location before reading R2. Excess requests receive HTTP 429.
 
-Registered Bearer and Basic credentials retain their token-specific scope. Invalid credentials return HTTP 401.
+For requests with Bearer or Basic credentials, the Worker checks the token on the D1 primary on every request. Invalid credentials return HTTP 401. The Worker builds `/packages.json` from the current scope and returns authenticated responses with `Cache-Control: private, no-store`. Changes to a token’s scope and token deletions take effect on the next request without a cache purge.
+
+The internal `CachedPackages` entrypoint shares package data across authorized callers. It caches metadata for five minutes per package and ZIPs for 30 days per package version. The Worker filters metadata by the caller’s allowed versions, builds download URLs for the current host, and checks version access before fetching a ZIP. Missing packages and archives are never cached. Publishing a new version queues a metadata purge on both the public and internal entrypoints.
+
+Vitest simulates cache hits. To verify edge caching on staging, repeat an authorized metadata or download request and inspect cache hits for `CachedPackages` in Workers observability. The client-facing response stays private even on an internal cache hit.
 
 | Method | Path | Description |
 |--------|------|-------------|

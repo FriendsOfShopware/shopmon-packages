@@ -1,7 +1,11 @@
-import type { D1Migration } from "@cloudflare/vitest-pool-workers/config";
+/// <reference types="@cloudflare/vitest-pool-workers/types" />
 
-declare module "cloudflare:test" {
-  interface ProvidedEnv extends CloudflareBindings {
-    TEST_MIGRATIONS: D1Migration[];
+import type { D1Migration } from "@cloudflare/vitest-pool-workers";
+
+declare global {
+  namespace Cloudflare {
+    interface Env extends CloudflareBindings {
+      TEST_MIGRATIONS: D1Migration[];
+    }
   }
 }

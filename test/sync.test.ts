@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createExecutionContext, env } from "cloudflare:test";
+import { env } from "cloudflare:test";
 import { processSyncToken, type DownloadPackageMessage } from "../src/sync";
 
 // Cloudflare Queues limits (1 KB = 1000 bytes):
@@ -50,14 +50,14 @@ async function sync(token: string, payload: unknown) {
       headers: { "Content-Type": "application/json" },
     }),
   );
-  vi.spyOn(console, "warn").mockImplementation(() => {});
-  const sendBatch = vi.spyOn(env.DOWNLOAD_QUEUE, "sendBatch").mockResolvedValue();
+  const sendBatch = vi.spyOn(env.DOWNLOAD_QUEUE, "sendBatch").mockResolvedValue({
+    metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+  });
 
-  await processSyncToken(tokenId, env, createExecutionContext());
+  await processSyncToken(tokenId, env);
 
-  const batches: DownloadPackageMessage[][] = sendBatch.mock.calls.map(
-    (call: [Iterable<MessageSendRequest<DownloadPackageMessage>>]) =>
-      [...call[0]].map((message) => message.body),
+  const batches = sendBatch.mock.calls.map(([messages]) =>
+    [...messages].map((message) => message.body as DownloadPackageMessage),
   );
   return { tokenId, batches };
 }

@@ -19,6 +19,8 @@ import { authMiddleware } from "./middleware/auth";
 import { adminAuthMiddleware } from "./middleware/admin-auth";
 import { purgeByCacheTags } from "./cache";
 
+export { CachedPackages } from "./package-cache";
+
 const app = new Hono<{ Bindings: CloudflareBindings }>();
 
 app.get("/packages.json", authMiddleware, getPackagesJson);
@@ -79,7 +81,7 @@ export default {
             await processPublicSync(env, ctx);
             break;
           case "sync-token":
-            await processSyncToken(message.body.tokenId, env, ctx);
+            await processSyncToken(message.body.tokenId, env);
             break;
           case "download-package":
             await processDownload(message.body, env);
@@ -92,7 +94,8 @@ export default {
             break;
           case "purge-package-cache":
             packagesToPurge.add(message.body.name);
-            break;
+            // Leave purge messages unacknowledged until both entrypoints succeed.
+            continue;
         }
         message.ack();
       } catch (error) {
@@ -107,7 +110,7 @@ export default {
 
     if (packagesToPurge.size > 0) {
       const tags = [...packagesToPurge].map((name) => `p-${name}`);
-      await purgeByCacheTags(tags, env, ctx);
+      await Promise.all([purgeByCacheTags(tags, ctx), ctx.exports.CachedPackages.purge(tags)]);
     }
   },
 };

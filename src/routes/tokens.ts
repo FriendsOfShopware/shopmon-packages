@@ -2,7 +2,6 @@ import type { Context } from "hono";
 import { eq } from "drizzle-orm";
 import { db, tokens } from "../db/db";
 import type { SyncTokenMessage } from "../sync";
-import { purgeByToken } from "../cache";
 
 export async function createToken(c: Context<{ Bindings: CloudflareBindings }>) {
   const body = await c.req.json<{ token: string; source?: string }>();
@@ -43,13 +42,15 @@ export async function listTokens(c: Context<{ Bindings: CloudflareBindings }>) {
 export async function deleteToken(c: Context<{ Bindings: CloudflareBindings }>) {
   const id = Number(c.req.param("id"));
 
-  const deleted = await db.delete(tokens).where(eq(tokens.id, id)).returning().get();
+  const deleted = await db
+    .delete(tokens)
+    .where(eq(tokens.id, id))
+    .returning({ id: tokens.id })
+    .get();
 
   if (!deleted) {
     return c.json({ error: "Token not found" }, 404);
   }
-
-  await purgeByToken(deleted.token, c.env, c.executionCtx);
 
   return c.json({ success: true });
 }

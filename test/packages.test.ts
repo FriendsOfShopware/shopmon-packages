@@ -50,7 +50,7 @@ describe("composer package registry", () => {
     ["/api/public/packages", false, "first-unconstrained", 2],
     ["/api/public/packages/store/my-plugin", false, "first-unconstrained", 1],
     ["/p2/store/my-plugin.json", false, "first-unconstrained", 1],
-    ["/p2/store/my-plugin.json", true, "first-primary", 2],
+    ["/packages.json", true, "first-primary", 1],
   ] as const)(
     "uses one D1 session for %s (authenticated=%s)",
     async (path, authenticated, constraint, queries) => {
@@ -153,8 +153,7 @@ describe("composer package registry", () => {
     expect(res.headers.get("Content-Type")).toBe("application/zip");
     expect(res.headers.get("Content-Disposition")).toContain("store-my-plugin-1.2.0.zip");
 
-    const body = await res.text();
-    expect(body).toBe("fake-zip-content");
+    expect(await res.bytes()).toEqual(new TextEncoder().encode("fake-zip-content"));
   });
 
   it("GET /download returns 403 for packages not in token scope", async () => {

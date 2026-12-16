@@ -1,13 +1,30 @@
 import { createMiddleware } from "hono/factory";
 import { eq } from "drizzle-orm";
 import { createReadSession, tokens } from "../db/db";
-
 import { PUBLIC_SCOPE_KEY } from "../sync";
-import { extractBearerToken, PUBLIC_CACHE_TAG } from "../cache";
+import { PUBLIC_CACHE_TAG } from "../cache";
+
+function extractBearerToken(request: Request): string | undefined {
+  const authHeader = request.headers.get("Authorization");
+  if (authHeader?.startsWith("Bearer ")) {
+    return authHeader.slice(7);
+  }
+  if (authHeader?.startsWith("Basic ")) {
+    try {
+      return atob(authHeader.slice(6)).split(":")[1];
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
 
 export type AuthEnv = {
   Bindings: CloudflareBindings;
-  Variables: { scope: Record<string, string[]>; readDb?: ReturnType<typeof createReadSession> };
+  Variables: {
+    scope: Record<string, string[]>;
+    packageCache?: Cloudflare.Exports["CachedPackages"];
+  };
 };
 
 export const authMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
@@ -34,20 +51,27 @@ export const authMiddleware = createMiddleware<AuthEnv>(async (c, next) => {
     return;
   }
 
+  // Only the internal, scope-independent data may be cached for authenticated requests.
+  c.header("Cache-Control", "private, no-store");
+  c.header("Vary", "Authorization");
   const bearerToken = extractBearerToken(c.req.raw);
   if (!bearerToken) {
     return c.text("Unauthorized", 401);
   }
 
-  // Check revocations on the primary and keep subsequent metadata reads at least this fresh.
+  // Check revocations on the primary before accessing shared package data.
   const db = createReadSession(c.env.DB, "first-primary");
-  const token = await db.select().from(tokens).where(eq(tokens.token, bearerToken)).get();
+  const token = await db
+    .select({ packages: tokens.packages })
+    .from(tokens)
+    .where(eq(tokens.token, bearerToken))
+    .get();
 
   if (!token) {
     return c.text("Unauthorized", 401);
   }
 
-  c.set("readDb", db);
+  c.set("packageCache", c.executionCtx.exports.CachedPackages);
   c.set("scope", token.packages);
   await next();
 });

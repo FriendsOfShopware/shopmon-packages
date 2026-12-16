@@ -1,6 +1,6 @@
 import { eq, inArray } from "drizzle-orm";
 import { db, tokens, packages } from "./db/db";
-import { PUBLIC_CACHE_TAG, purgeByCacheTags, purgeByToken } from "./cache";
+import { PUBLIC_CACHE_TAG, purgeByCacheTags } from "./cache";
 import { sendInBatches } from "./queue";
 import type { BackfillChecksumsMessage, GenerateChecksumsMessage } from "./checksum-backfill";
 
@@ -58,12 +58,12 @@ export async function enqueueSyncForAllTokens(env: CloudflareBindings) {
   }
 }
 
-export async function processSyncToken(
-  tokenId: number,
-  env: CloudflareBindings,
-  ctx: Partial<ExecutionContext>,
-) {
-  const token = await db.select().from(tokens).where(eq(tokens.id, tokenId)).get();
+export async function processSyncToken(tokenId: number, env: CloudflareBindings) {
+  const token = await db
+    .select({ id: tokens.id, token: tokens.token })
+    .from(tokens)
+    .where(eq(tokens.id, tokenId))
+    .get();
 
   if (!token) {
     console.error(`Token ${tokenId} not found`);
@@ -84,8 +84,6 @@ export async function processSyncToken(
   const data = (await response.json()) as UpstreamResponse;
   const tokenPackages = await enqueueMissingPackages(data, env, token.token);
 
-  const packagesChanged = JSON.stringify(token.packages) !== JSON.stringify(tokenPackages);
-
   await db
     .update(tokens)
     .set({
@@ -93,10 +91,6 @@ export async function processSyncToken(
       lastSyncedAt: Math.floor(Date.now() / 1000),
     })
     .where(eq(tokens.token, token.token));
-
-  if (packagesChanged) {
-    await purgeByToken(token.token, env, ctx);
-  }
 
   console.log(`Finished syncing token ${token.id}`);
 }
@@ -134,7 +128,7 @@ export async function processPublicSync(env: CloudflareBindings, ctx: Partial<Ex
     { onlyIf: previous ? { etagMatches: previous.etag } : { etagDoesNotMatch: "*" } },
   );
   if (!published) throw new Error("Concurrent public sync changed the snapshot");
-  await purgeByCacheTags([PUBLIC_CACHE_TAG], env, ctx);
+  await purgeByCacheTags([PUBLIC_CACHE_TAG], ctx);
 }
 
 async function enqueueMissingPackages(
