@@ -1,6 +1,6 @@
 import { tick } from "svelte";
 
-let currentPath = $state(window.location.pathname);
+let currentUrl = $state.raw(new URL(window.location.href));
 
 history.scrollRestoration = "manual";
 
@@ -32,7 +32,7 @@ window.addEventListener(
 async function onPopState(event: PopStateEvent) {
 	const token = ++restoreToken;
 	restoringScroll = true;
-	currentPath = window.location.pathname;
+	currentUrl = new URL(window.location.href);
 	const scrollY = (event.state as { scrollY?: number } | null)?.scrollY ?? 0;
 	await tick();
 	if (token !== restoreToken) {
@@ -79,14 +79,33 @@ document.addEventListener("click", (event) => {
 });
 
 export function getCurrentPath(): string {
-	return currentPath;
+	return currentUrl.pathname;
 }
 
-export function navigate(href: string): void {
+export function getSearchParams(): URLSearchParams {
+	return currentUrl.searchParams;
+}
+
+// Keep the current filters shareable without adding a history entry per keystroke.
+export function replaceSearch(params: URLSearchParams): void {
+	const url = new URL(currentUrl);
+	url.search = params.toString();
+	history.replaceState(history.state, "", url);
+	currentUrl = url;
+}
+
+export async function navigate(href: string): Promise<void> {
 	cancelRestore();
 	const url = new URL(href, window.location.origin);
 	window.history.replaceState({ ...history.state, scrollY: window.scrollY }, "");
 	window.history.pushState({}, "", url.pathname + url.search + url.hash);
-	currentPath = url.pathname;
-	window.scrollTo(0, 0);
+	currentUrl = url;
+	await tick();
+	if (currentUrl !== url) return;
+	const section = document.getElementById(url.hash.slice(1));
+	if (section) {
+		section.scrollIntoView();
+	} else {
+		window.scrollTo(0, 0);
+	}
 }

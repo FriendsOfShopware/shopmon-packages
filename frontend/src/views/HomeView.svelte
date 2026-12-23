@@ -1,166 +1,281 @@
 <script lang="ts">
-	import { onMount } from "svelte";
-	import { PackageSearchIcon, SearchIcon } from "@lucide/svelte";
-	import { Button } from "@/components/ui/button";
-	import { Input } from "@/components/ui/input";
+	import {
+		ArrowRightIcon,
+		ExternalLinkIcon,
+		HeartIcon,
+		RefreshCwIcon,
+		TerminalIcon,
+		ZapIcon,
+	} from "@lucide/svelte";
+	import { Badge } from "@/components/ui/badge";
+	import { buttonVariants } from "@/components/ui/button";
 	import { Skeleton } from "@/components/ui/skeleton";
-	import CopyButton from "@/components/CopyButton.svelte";
+	import JsonPanel from "@/components/JsonPanel.svelte";
+	import ListingStatus from "@/components/ListingStatus.svelte";
 	import PackageRow from "@/components/PackageRow.svelte";
-	import { fetchPackages, type PublicPackageListing } from "@/lib/api";
-	import { mirrorUrl } from "@/lib/mirror";
+	import PackageSearch from "@/components/PackageSearch.svelte";
+	import type { PublicPackageListing } from "@/lib/api";
+	import { mirrorUrl, shopmonSetupUrl } from "@/lib/mirror";
+	import { searchPackages, versionCount } from "@/lib/packages";
+	import { getSearchParams, navigate, replaceSearch } from "@/lib/router.svelte";
 
-	let listing = $state<PublicPackageListing | null>(null);
-	let error = $state(false);
-	let query = $state("");
+	let {
+		listing,
+		error,
+		retry,
+	}: {
+		listing: PublicPackageListing | null;
+		error: boolean;
+		retry: () => void;
+	} = $props();
 
-	const repositorySnippet = `{
-    "repositories": [
-        {
-            "type": "composer",
-            "url": "${mirrorUrl}"
-        }
-    ]
-}`;
+	const repository = JSON.stringify(
+		{ repositories: [{ type: "composer", url: mirrorUrl }] },
+		null,
+		2,
+	);
+	const features = [
+		{
+			icon: ZapIcon,
+			title: "Global Cloudflare Edge",
+			tag: "CDN",
+			description:
+				"Cloudflare caches Composer metadata and package archives close to your CI runners, reducing repeat requests to the Shopware store.",
+		},
+		{
+			icon: RefreshCwIcon,
+			title: "Hourly Verified Sync",
+			tag: "60m",
+			description:
+				"The mirror checks for new versions every hour and generates file checksums before publishing each package.",
+		},
+		{
+			icon: TerminalIcon,
+			title: "Drop-in CI Compatibility",
+			tag: "Composer",
+			description:
+				"Use Composer in GitHub Actions, GitLab CI, or Docker builds. Public packages need no credentials. Set up private packages in Shopmon.",
+		},
+	];
 
-	const filtered = $derived.by(() => {
-		if (!listing) {
-			return [];
-		}
-		const needle = query.trim().toLowerCase();
-		if (!needle) {
-			return listing.packages;
-		}
-		return listing.packages.filter(
-			(pkg) =>
-				pkg.name.toLowerCase().includes(needle) ||
-				pkg.description?.toLowerCase().includes(needle),
-		);
-	});
+	const total = $derived(listing?.totalPackages.toLocaleString("en-US"));
+	const packages = $derived(listing?.packages ?? []);
+	const recent = $derived(
+		searchPackages(
+			packages.filter((pkg) => pkg.lastMirrorId),
+			"",
+			"updated",
+		).slice(0, 3),
+	);
+	const newest = $derived(
+		new Set(
+			searchPackages(
+				packages.filter((pkg) => pkg.firstMirrorId),
+				"",
+				"new",
+			)
+				.slice(0, 6)
+				.map((pkg) => pkg.name),
+		),
+	);
+	const params = $derived(getSearchParams());
+	const sort = $derived(params.get("sort") ?? "all");
+	const matches = $derived(searchPackages(packages, params.get("q") ?? "", sort));
+	const searchUrl = $derived("/search" + (params.size ? "?" + params : ""));
 
-	const lastSynced = $derived.by(() => {
-		const timestamp = listing?.lastSyncedAt;
-		if (!timestamp) {
-			return null;
-		}
-		const minutes = Math.round((Date.now() - timestamp * 1000) / 60_000);
-		if (minutes < 1) {
-			return "just now";
-		}
-		if (minutes < 60) {
-			return `${minutes} min ago`;
-		}
-		const hours = Math.round(minutes / 60);
-		return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
-	});
-
-	async function load() {
-		error = false;
-		listing = null;
-		try {
-			listing = await fetchPackages();
-		} catch {
-			error = true;
-		}
+	function setSort(value: string) {
+		const next = new URLSearchParams(params);
+		if (value === "all") next.delete("sort");
+		else next.set("sort", value);
+		replaceSearch(next);
 	}
-
-	onMount(load);
 </script>
 
-<!-- Hero -->
-<section class="grid items-center gap-8 py-10 sm:py-14 md:grid-cols-[1fr_minmax(0,22rem)]">
-	<div>
-		<p class="mb-3 font-mono text-xs tracking-widest text-primary uppercase">FriendsOfShopware</p>
-		<h1 class="font-display text-3xl leading-tight font-bold tracking-tight sm:text-4xl">
-			Shopware store packages, mirrored for your CI.
-		</h1>
-		<p class="mt-4 max-w-md text-sm leading-relaxed text-muted-foreground">
-			A Composer repository that mirrors packages from packages.shopware.com — synced every hour,
-			served from Cloudflare. Point Composer at it and install as usual.
-		</p>
-		<p class="mt-6 font-mono text-xs text-muted-foreground">
-			{#if listing}
-				{listing.totalPackages} packages · {listing.totalVersions} versions
-				{#if lastSynced}
-					· synced {lastSynced}
+<section class="border-b bg-card">
+	<div class="page-width grid items-center gap-8 py-8 sm:py-12 lg:grid-cols-12">
+		<div class="flex flex-col gap-4 lg:col-span-7">
+			<p class="eyebrow">FriendsOfShopware</p>
+			<h1
+				class="font-display text-[32px]/[38px] font-bold tracking-[-0.5px] text-balance md:text-[44px]/[52px] md:tracking-[-0.75px]"
+			>
+				Shopware store packages, mirrored for your CI.
+			</h1>
+			<p class="lead">
+				Shopmon mirrors packages from packages.shopware.com every hour and serves them through
+				Cloudflare. Use the Composer snippet for public packages or connect your shop in Shopmon for
+				private packages.
+			</p>
+			<div class="flex flex-wrap items-center gap-4 pt-1">
+				<a href={shopmonSetupUrl} class={buttonVariants()}>
+					Set up in Shopmon <ExternalLinkIcon class="size-[18px]" />
+				</a>
+				<a href="/#packages" class={buttonVariants({ variant: "outline" })}>
+					Browse {total ?? ""} packages
+				</a>
+			</div>
+			<div
+				class="mono-sm flex flex-wrap items-center gap-x-4 gap-y-2 pt-2 text-muted-foreground tabular-nums"
+			>
+				{#if listing}
+					<span>{total} packages</span>
+					<span aria-hidden="true">·</span>
+					<span>{listing.totalVersions.toLocaleString("en-US")} versions</span>
+					<span aria-hidden="true" class="hidden sm:inline">·</span>
+					<span class="hidden sm:inline">Hourly sync</span>
+				{:else if !error}
+					<Skeleton class="h-4 w-64" />
 				{/if}
-			{:else if !error}
-				<Skeleton class="h-4 w-64" />
-			{/if}
-		</p>
-	</div>
-
-	<!-- Signature: the repository config, ready to paste -->
-	<div class="overflow-hidden rounded-xl bg-terminal shadow-lg">
-		<div class="flex items-center justify-between border-b border-white/10 py-1 pr-1 pl-4">
-			<span class="font-mono text-xs text-terminal-muted">composer.json</span>
-			<CopyButton text={repositorySnippet} label="Copy repository config" variant="terminal" />
+			</div>
 		</div>
-		<pre
-			class="overflow-x-auto p-4 font-mono text-xs leading-relaxed text-terminal-foreground"
-		><code>{"{"}
-    <span class="text-terminal-accent">"repositories"</span>: [
-        {"{"}
-            <span class="text-terminal-accent">"type"</span>: <span class="text-terminal-foreground">"composer"</span>,
-            <span class="text-terminal-accent">"url"</span>: <span class="text-terminal-foreground">"{mirrorUrl}"</span>
-        {"}"}
-    ]
-{"}"}</code></pre>
-		<p class="border-t border-white/10 px-4 py-2.5 font-mono text-[11px] text-terminal-muted">
-			For private packages: composer config --auth bearer.{mirrorUrl.replace("https://", "")} &lt;token&gt;
-		</p>
+		<div class="min-w-0 rounded-lg shadow-lg lg:col-span-5">
+			<JsonPanel json={repository}>
+				<p
+					class="mono-sm border-t border-terminal bg-terminal-header px-4 py-4 leading-relaxed wrap-anywhere text-terminal-muted sm:px-6"
+				>
+					In <a
+						href={shopmonSetupUrl}
+						class="text-terminal-key underline underline-offset-2 hover:text-terminal-foreground"
+					>
+						My Shops
+					</a>, edit your shop and add your Shopware store token under Packages Tokens.
+				</p>
+			</JsonPanel>
+		</div>
 	</div>
 </section>
 
-<!-- Search -->
-<section aria-label="Package list">
-	<div class="mb-4 flex items-center gap-3">
-		<div class="relative flex-1">
-			<SearchIcon
-				class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-			/>
-			<Input
-				bind:value={query}
-				type="search"
-				placeholder="Search packages…"
-				class="h-10 bg-card pl-9"
-				aria-label="Search packages"
-			/>
-		</div>
-		{#if listing && query}
-			<span class="shrink-0 text-sm text-muted-foreground">
-				{filtered.length} of {listing.totalPackages}
-			</span>
-		{/if}
+<section id="why-mirror" class="page-width py-12">
+	<h2 class="headline">Why use packages.fos.gg?</h2>
+	<p class="mt-1 mb-8 max-w-prose text-muted-foreground">
+		Built to keep Shopware CI/CD pipelines fast, deterministic, and resilient against upstream
+		outages.
+	</p>
+	<div class="grid gap-6 md:grid-cols-3">
+		{#each features as feature}
+			<article class="panel p-6 md:max-lg:p-4">
+				<header class="mb-2 flex items-center gap-2">
+					<feature.icon class="size-[22px] shrink-0 text-primary" />
+					<h3 class="title">{feature.title}</h3>
+					<span class="mono-sm ml-auto text-primary md:max-lg:hidden">{feature.tag}</span>
+				</header>
+				<p class="text-muted-foreground">{feature.description}</p>
+			</article>
+		{/each}
 	</div>
+</section>
 
-	<!-- Loading -->
-	{#if !listing && !error}
-		<div class="overflow-hidden rounded-xl border border-border bg-card">
-			{#each Array(8) as _, i (i)}
-				<div class="border-b border-border px-4 py-4 last:border-b-0">
-					<Skeleton class="h-4 w-1/3" />
-					<Skeleton class="mt-2 h-3 w-2/3" />
-				</div>
-			{/each}
-		</div>
-	{:else if error}
-		<!-- Error -->
-		<div class="rounded-xl border border-border bg-card px-6 py-12 text-center">
-			<p class="text-sm text-muted-foreground">The package list could not be loaded.</p>
-			<Button variant="outline" size="sm" class="mt-4" onclick={load}>Try again</Button>
-		</div>
-	{:else if filtered.length === 0}
-		<!-- Empty search -->
-		<div class="rounded-xl border border-border bg-card px-6 py-12 text-center">
-			<PackageSearchIcon class="mx-auto size-6 text-muted-foreground" />
-			<p class="mt-3 text-sm text-muted-foreground">No packages match “{query}”.</p>
-		</div>
+<section id="packages" aria-label="Package list" class="page-width flex flex-col gap-8 pb-12">
+	{#if !listing}
+		<ListingStatus {error} {retry} />
 	{:else}
-		<!-- List -->
-		<ul class="overflow-hidden rounded-xl border border-border bg-card">
-			{#each filtered as pkg (pkg.name)}
-				<PackageRow {pkg} />
-			{/each}
-		</ul>
+		{#if recent.length}
+			<div>
+				<div class="mb-4 flex items-center justify-between gap-4">
+					<h2 class="heading">New &amp; recently mirrored packages</h2>
+					<span class="label-sm shrink-0 text-muted-foreground">Updated hourly</span>
+				</div>
+				<div class="grid gap-4 md:grid-cols-3">
+					{#each recent as pkg (pkg.name)}
+						<a
+							href={`/package/${pkg.name}`}
+							class="panel flex flex-col justify-between gap-2 p-4 wrap-anywhere hover:border-primary hover:bg-muted"
+						>
+							<header class="flex items-start justify-between gap-2">
+								<h3 class="mono font-medium">{pkg.name}</h3>
+								<Badge class="max-w-[34%] shrink-0">{pkg.latestVersion}</Badge>
+							</header>
+							{#if pkg.description}
+								<p class="line-clamp-2 text-muted-foreground">{pkg.description}</p>
+							{/if}
+							<div class="mono-sm flex flex-wrap justify-between gap-2 pt-1 text-muted-foreground">
+								<span>
+									{pkg.shopwareCore ? "shopware/core " + pkg.shopwareCore : versionCount(pkg)}
+								</span>
+								<span>{pkg.license ?? ""}</span>
+							</div>
+						</a>
+					{/each}
+				</div>
+			</div>
+		{/if}
+
+		<div class="flex flex-col gap-4">
+			<form
+				class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center"
+				role="search"
+				onsubmit={(event) => {
+					event.preventDefault();
+					navigate(searchUrl);
+				}}
+			>
+				<PackageSearch total={listing.totalPackages} />
+				<div
+					class="flex items-center gap-1 self-start rounded-md border bg-secondary p-1 sm:self-auto"
+					role="group"
+					aria-label="Package order"
+				>
+					{#each ["All", "New", "Updated"] as label}
+						<button
+							type="button"
+							aria-pressed={sort === label.toLowerCase()}
+							onclick={() => setSort(label.toLowerCase())}
+							title={label === "New"
+								? "Order by first mirrored version"
+								: label === "Updated"
+									? "Order by last mirrored version"
+									: "All packages"}
+							class="label-sm rounded-sm px-4 py-1 text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+						>
+							{label}
+						</button>
+					{/each}
+				</div>
+			</form>
+			{#if matches.length}
+				<ul class="panel divide-y overflow-hidden">
+					{#each matches.slice(0, 6) as pkg (pkg.name)}
+						<PackageRow {pkg} isNew={newest.has(pkg.name)} />
+					{/each}
+				</ul>
+			{:else}
+				<div class="panel p-8 text-center text-muted-foreground" role="status">
+					{listing.totalPackages
+						? "No mirrored packages match your search."
+						: "No packages have been mirrored yet."}
+				</div>
+			{/if}
+			<a
+				href={searchUrl}
+				class="label inline-flex items-center gap-2 self-center text-primary hover:underline"
+			>
+				{params.has("q") ? `View results (${matches.length})` : "View all packages"} and filters
+				<ArrowRightIcon class="size-4" />
+			</a>
+		</div>
 	{/if}
+</section>
+
+<section id="sponsors" class="border-t bg-muted">
+	<div class="page-width py-12">
+		<article
+			class="panel flex flex-col items-start justify-between gap-6 p-6 md:flex-row md:items-center md:p-8"
+		>
+			<div class="max-w-prose">
+				<p class="eyebrow">Open source infrastructure</p>
+				<h2 class="heading mt-1">Keep packages.fos.gg fast for the Shopware community</h2>
+				<p class="mt-2 text-muted-foreground">
+					Maintained by FriendsOfShopware. Sponsorships help cover bandwidth, compute, and hourly
+					mirroring for {total ?? ""} store packages.
+				</p>
+				<div class="mt-3 flex flex-wrap gap-2">
+					{#each ["Cloudflare OSS", "FriendsOfShopware", "Agency Partners"] as sponsor}
+						<Badge variant="secondary" class="font-sans font-bold">{sponsor}</Badge>
+					{/each}
+				</div>
+			</div>
+			<a href="https://github.com/sponsors/shyim" class={buttonVariants()}>
+				<HeartIcon class="size-[18px]" /> Sponsor on GitHub
+			</a>
+		</article>
+	</div>
 </section>

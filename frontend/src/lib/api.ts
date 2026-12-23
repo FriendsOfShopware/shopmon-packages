@@ -3,6 +3,13 @@ export type PublicPackage = {
 	description: string | null;
 	latestVersion: string;
 	versions: string[];
+	firstMirrorId: number;
+	lastMirrorId: number;
+	type: string | null;
+	license: string | null;
+	releasedAt: string | null;
+	php: string | null;
+	shopwareCore: string | null;
 };
 
 export type PublicPackageListing = {
@@ -14,11 +21,17 @@ export type PublicPackageListing = {
 
 export type PackageVersion = {
 	version: string;
+	php: string | null;
+	distReference: string | null;
 	releasedAt: string | null;
 	shopwareCore: string | null;
 };
 
 export type PackageDetail = {
+	id: number;
+	require: Record<string, string>;
+	psr4: Record<string, string | string[]>;
+	lastSyncedAt: number | null;
 	name: string;
 	description: string | null;
 	type: string | null;
@@ -28,18 +41,12 @@ export type PackageDetail = {
 	versions: PackageVersion[];
 };
 
-let listingCache: PublicPackageListing | null = null;
-
 export async function fetchPackages(): Promise<PublicPackageListing> {
-	if (listingCache) {
-		return listingCache;
-	}
 	const response = await fetch("/api/public/packages");
 	if (!response.ok) {
 		throw new Error(`Request failed with status ${response.status}`);
 	}
-	listingCache = (await response.json()) as PublicPackageListing;
-	return listingCache;
+	return response.json();
 }
 
 export async function fetchPackageDetail(name: string): Promise<PackageDetail | null> {

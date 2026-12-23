@@ -1,43 +1,52 @@
 <script lang="ts">
-	import { CheckIcon, CopyIcon } from "@lucide/svelte";
+	import { onDestroy } from "svelte";
+	import { CheckIcon, CopyIcon, XIcon } from "@lucide/svelte";
 	import { Button } from "@/components/ui/button";
 
 	let {
 		text,
 		label,
-		variant,
+		caption,
+		variant = "ghost",
 	}: {
 		text: string;
 		label: string;
+		caption?: string;
 		variant?: "ghost" | "outline" | "terminal";
 	} = $props();
 
-	let copied = $state(false);
+	let feedback = $state("");
 	let resetTimer: ReturnType<typeof setTimeout> | undefined;
+	onDestroy(() => clearTimeout(resetTimer));
 
-	async function copy(event: MouseEvent) {
-		event.stopPropagation();
-		await navigator.clipboard.writeText(text);
-		copied = true;
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(text);
+			feedback = "Copied";
+		} catch {
+			feedback = "Copy failed";
+		}
 		clearTimeout(resetTimer);
-		resetTimer = setTimeout(() => {
-			copied = false;
-		}, 1500);
+		resetTimer = setTimeout(() => (feedback = ""), 1500);
 	}
 </script>
 
 <Button
-	variant={variant === "terminal" ? "ghost" : (variant ?? "ghost")}
-	size="icon-sm"
-	aria-label={copied ? "Copied" : label}
+	variant={variant === "terminal" ? "ghost" : variant}
+	size={caption ? "sm" : "icon-sm"}
+	aria-label={feedback || label}
+	title={feedback || label}
 	class={variant === "terminal"
-		? "text-terminal-muted hover:text-terminal-foreground hover:bg-white/10"
-		: "text-muted-foreground hover:text-foreground"}
+		? "h-auto gap-1 rounded-sm py-1 text-xs text-terminal-muted hover:bg-white/10 hover:text-terminal-foreground focus-visible:ring-white"
+		: "h-auto gap-1 rounded-sm py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"}
 	onclick={copy}
 >
-	{#if copied}
-		<CheckIcon class="text-emerald-500" />
+	{#if feedback === "Copied"}
+		<CheckIcon />
+	{:else if feedback}
+		<XIcon />
 	{:else}
-		<CopyIcon />
+		<CopyIcon class={caption ? "size-4" : "size-[18px]"} />
 	{/if}
+	{#if caption}{feedback || caption}{/if}
 </Button>
