@@ -7,11 +7,16 @@
 	const packageMatch = $derived(
 		getCurrentPath().match(/^\/package\/([^/]+)\/([^/]+)\/?$/),
 	);
-	const packageName = $derived(
-		packageMatch
-			? `${decodeURIComponent(packageMatch[1])}/${decodeURIComponent(packageMatch[2])}`
-			: null,
-	);
+	function decodePackageName(match: RegExpMatchArray): string | null {
+		try {
+			return `${decodeURIComponent(match[1])}/${decodeURIComponent(match[2])}`;
+		} catch {
+			return null;
+		}
+	}
+
+	const packageName = $derived(packageMatch ? decodePackageName(packageMatch) : null);
+	const invalidPackageLink = $derived(packageMatch !== null && packageName === null);
 </script>
 
 <div class="flex min-h-screen flex-col border-t-2 border-t-primary">
@@ -30,6 +35,15 @@
 			{#key packageName}
 				<PackageDetailView {packageName} />
 			{/key}
+		{:else if invalidPackageLink}
+			<div class="mt-8 rounded-xl border border-border bg-card px-6 py-16 text-center">
+				<p class="text-sm text-muted-foreground">This package link is invalid.</p>
+				<a
+					href="/"
+					class="mt-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
+					>All packages</a
+				>
+			</div>
 		{:else}
 			<HomeView />
 		{/if}
