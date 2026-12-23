@@ -1,97 +1,139 @@
 @import "tailwindcss";
 @import "tw-animate-css";
+@import "@fontsource-variable/archivo";
+@import "@fontsource/lato/400.css";
+@import "@fontsource/lato/700.css";
+@import "@fontsource-variable/spline-sans-mono";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-	/* Harbor palette: cool paper, deep-navy ink, Shopware blue kept for actions. */
-	--background: #fbfcfe;
-	--foreground: #12203a;
+	--background: #faf8ff;
+	--foreground: #191b23;
 	--card: #ffffff;
-	--card-foreground: #12203a;
-	--popover: #ffffff;
-	--popover-foreground: #12203a;
-	--primary: #0c63c4;
+	--primary: #004ac6;
 	--primary-foreground: #ffffff;
-	--secondary: #eef2f8;
-	--secondary-foreground: #12203a;
-	--muted: #eef2f8;
-	--muted-foreground: #5c6b84;
-	--accent: #e8f3ff;
-	--accent-foreground: #0c63c4;
-	--destructive: #dc2626;
-	--destructive-foreground: #ffffff;
-	--border: #e3e9f2;
-	--input: #e3e9f2;
-	--ring: #189eff;
-	--radius: 0.5rem;
-	/* The hero code card keeps its own deep-harbor scheme in light and dark. */
-	--terminal: #0e1b30;
-	--terminal-foreground: #c7d5ea;
-	--terminal-accent: #7fc6ff;
-	--terminal-muted: #5c6f8f;
+	--brand: #2563eb;
+	--secondary: #ededf9;
+	--muted: #f3f3fe;
+	--muted-foreground: #434655;
+	--accent: #dbe1ff;
+	--accent-foreground: #00174b;
+	--success: #15803d;
+	--success-container: #dcfce7;
+	--success-foreground: #14532d;
+	--destructive: #ba1a1a;
+	--border: #c3c6d7;
 }
 
 .dark {
-	--background: #0b1626;
-	--foreground: #dbe4f2;
-	--card: #101d31;
-	--card-foreground: #dbe4f2;
-	--popover: #101d31;
-	--popover-foreground: #dbe4f2;
-	--primary: #4da3f5;
-	--primary-foreground: #081221;
-	--secondary: #182842;
-	--secondary-foreground: #dbe4f2;
-	--muted: #182842;
-	--muted-foreground: #8fa2bf;
-	--accent: #16304f;
-	--accent-foreground: #7fc6ff;
-	--destructive: #ef4444;
-	--destructive-foreground: #ffffff;
-	--border: #1f3252;
-	--input: #1f3252;
-	--ring: #4da3f5;
+	color-scheme: dark;
+	--background: #11131b;
+	--foreground: #f0f0fb;
+	--card: #191b23;
+	--primary: #b4c5ff;
+	--primary-foreground: #002b76;
+	--brand: #93b4ff;
+	--secondary: #2e3039;
+	--muted: #242630;
+	--muted-foreground: #c3c6d7;
+	--accent: #243967;
+	--accent-foreground: #dbe1ff;
+	--success: #86efac;
+	--success-container: #143b28;
+	--success-foreground: #bbf7d0;
+	--destructive: #ffb4ab;
+	--border: #434655;
 }
 
 @theme inline {
 	--color-background: var(--background);
 	--color-foreground: var(--foreground);
 	--color-card: var(--card);
-	--color-card-foreground: var(--card-foreground);
-	--color-popover: var(--popover);
-	--color-popover-foreground: var(--popover-foreground);
 	--color-primary: var(--primary);
 	--color-primary-foreground: var(--primary-foreground);
+	--color-brand: var(--brand);
 	--color-secondary: var(--secondary);
-	--color-secondary-foreground: var(--secondary-foreground);
+	--color-secondary-foreground: var(--foreground);
 	--color-muted: var(--muted);
 	--color-muted-foreground: var(--muted-foreground);
 	--color-accent: var(--accent);
 	--color-accent-foreground: var(--accent-foreground);
+	--color-success: var(--success);
+	--color-success-container: var(--success-container);
+	--color-success-foreground: var(--success-foreground);
 	--color-destructive: var(--destructive);
-	--color-destructive-foreground: var(--destructive-foreground);
 	--color-border: var(--border);
-	--color-input: var(--input);
-	--color-ring: var(--ring);
-	--color-terminal: var(--terminal);
-	--color-terminal-foreground: var(--terminal-foreground);
-	--color-terminal-accent: var(--terminal-accent);
-	--color-terminal-muted: var(--terminal-muted);
-	--font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-	--font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-	--font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-	--radius-sm: calc(var(--radius) - 4px);
-	--radius-md: calc(var(--radius) - 2px);
-	--radius-lg: var(--radius);
-	--radius-xl: calc(var(--radius) + 4px);
+	--color-input: var(--border);
+	--color-ring: var(--primary);
+	--color-terminal: #0f172a;
+	--color-terminal-header: #1e293b;
+	--color-terminal-foreground: #f1f5f9;
+	--color-terminal-muted: #94a3b8;
+	--color-terminal-key: #93c5fd;
+	--color-terminal-string: #86efac;
+	--font-display: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+	--font-sans: "Lato", ui-sans-serif, system-ui, sans-serif;
+	--font-mono: "Spline Sans Mono Variable", ui-monospace, monospace;
+	--radius-sm: 6px;
+	--radius-md: 10px;
+	--radius-lg: 12px;
+	--radius-xl: 16px;
 }
 
 @layer base {
 	* {
-		@apply border-border outline-ring/50;
+		@apply border-border outline-ring;
+	}
+	html {
+		scroll-padding-top: 5.5rem;
 	}
 	body {
-		@apply bg-background text-foreground font-sans antialiased;
+		@apply bg-background font-sans text-sm leading-[22px] text-foreground antialiased;
+	}
+	button:enabled, select {
+		cursor: pointer;
+	}
+	a, button, select {
+		@apply transition-colors duration-100;
+	}
+	:focus-visible {
+		@apply outline-2 outline-offset-2;
+	}
+}
+
+@layer components {
+	.page-width {
+		@apply mx-auto w-full max-w-[1200px] px-4 sm:px-6;
+	}
+	.panel {
+		@apply rounded-lg border bg-card;
+	}
+	.headline {
+		@apply font-display text-[28px]/[34px] font-bold tracking-[-0.35px];
+	}
+	.heading {
+		@apply font-display text-xl font-semibold tracking-[-0.2px];
+	}
+	.title {
+		@apply font-display text-base font-semibold;
+	}
+	.label {
+		@apply text-sm font-bold tracking-[0.1px];
+	}
+	.label-sm {
+		@apply text-xs font-bold tracking-[0.3px];
+	}
+	.eyebrow {
+		@apply text-xs font-bold tracking-wider text-primary uppercase;
+	}
+	.mono-sm {
+		@apply font-mono text-xs font-medium;
+	}
+	.mono {
+		@apply font-mono text-[13px]/5;
+	}
+	.lead {
+		@apply max-w-prose text-[17px]/[26px] text-pretty text-muted-foreground;
 	}
 }

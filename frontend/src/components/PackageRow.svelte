@@ -2,51 +2,38 @@
 	import { ChevronRightIcon } from "@lucide/svelte";
 	import { Badge } from "@/components/ui/badge";
 	import type { PublicPackage } from "@/lib/api";
+	import { versionCount } from "@/lib/packages";
 	import CopyButton from "./CopyButton.svelte";
 
-	let { pkg }: { pkg: PublicPackage } = $props();
-
-	const vendor = $derived(pkg.name.split("/")[0]);
-	const shortName = $derived(pkg.name.split("/").slice(1).join("/"));
+	let { pkg, isNew }: { pkg: PublicPackage; isNew: boolean } = $props();
 </script>
 
-<li class="border-b border-border last:border-b-0">
-	<div class="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent/40 sm:gap-4">
-		<a
-			href={`/package/${pkg.name}`}
-			class="flex min-w-0 flex-1 items-center gap-3 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring sm:gap-4"
-		>
-			<span class="min-w-0 flex-1">
-				<span class="block truncate font-mono text-sm">
-					<span class="text-muted-foreground">{vendor}/</span><span class="font-medium text-foreground"
-						>{shortName}</span
-					>
-				</span>
-				{#if pkg.description}
-					<span class="mt-0.5 block truncate text-sm text-muted-foreground">
-						{pkg.description}
-					</span>
+<li class="flex items-center gap-2 px-4 py-4 transition-colors hover:bg-muted sm:gap-4 sm:px-6">
+	<a href={`/package/${pkg.name}`} class="flex min-w-0 flex-1 items-center gap-2 sm:gap-4">
+		<div class="min-w-0 flex-1">
+			<div class="flex flex-wrap items-center gap-2">
+				<span class="mono font-medium wrap-anywhere">{pkg.name}</span>
+				{#if isNew}
+					<Badge variant="success" class="font-sans font-bold">New</Badge>
 				{/if}
-			</span>
-			<span class="hidden shrink-0 text-xs text-muted-foreground sm:block">
-				{pkg.versions.length}
-				{pkg.versions.length === 1 ? "version" : "versions"}
-			</span>
-			<Badge variant="secondary" class="shrink-0 bg-accent font-mono text-accent-foreground">
-				{pkg.latestVersion}
-			</Badge>
-		</a>
-		<CopyButton
-			text={`composer require ${pkg.name}`}
-			label={`Copy composer require for ${pkg.name}`}
-		/>
-		<a
-			href={`/package/${pkg.name}`}
-			class="text-muted-foreground transition-colors hover:text-foreground"
-			aria-label={`View ${pkg.name}`}
-			tabindex="-1"
-		>
-			<ChevronRightIcon class="size-4" />
-		</a>
-	</div>
+			</div>
+			{#if pkg.description}
+				<p class="line-clamp-2 wrap-anywhere text-muted-foreground">{pkg.description}</p>
+			{/if}
+		</div>
+		<span class="hidden text-muted-foreground tabular-nums sm:block">{versionCount(pkg)}</span>
+		<Badge class="max-w-[40%] shrink-0">{pkg.latestVersion}</Badge>
+	</a>
+	<CopyButton
+		text={`composer require ${pkg.name}`}
+		label={`Copy composer require for ${pkg.name}`}
+	/>
+	<a
+		href={`/package/${pkg.name}`}
+		class="hidden p-1 text-muted-foreground hover:text-primary sm:block"
+		aria-label={`View ${pkg.name}`}
+		tabindex="-1"
+	>
+		<ChevronRightIcon class="size-5" />
+	</a>
 </li>

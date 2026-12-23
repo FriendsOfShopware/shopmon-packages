@@ -9,7 +9,7 @@ A Cloudflare Worker that mirrors and caches Shopware store packages, allowing mu
 - **Composer-Compatible** - Serves a Composer repository API (`packages.json`, `/p2/` metadata, `/download/` endpoints)
 - **Automatic Sync** - Hourly cron trigger keeps packages up to date via Cloudflare Queues
 - **Admin API** - Manage tokens via a separate admin API secured with a static API token
-- **Public Package Browser** - A Svelte frontend at `/` lists all mirrored packages and versions
+- **Public Package Browser** - A Svelte frontend at `/` highlights recent packages. Use `/search` to filter the latest releases by Shopware core, PHP, license and package type.
 
 ## Architecture
 
@@ -173,8 +173,9 @@ Vitest simulates cache hits. To verify edge caching on staging, repeat an author
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/` | Package browser frontend |
-| `GET` | `/api/public/packages` | List all mirrored packages and versions |
-| `GET` | `/api/public/packages/{vendor}/{name}` | Package details with per-version release date and Shopware core compatibility |
+| `GET` | `/search` | Search, filter and sort mirrored packages |
+| `GET` | `/api/public/packages` | All mirrored versions with latest release metadata and first and last mirror IDs |
+| `GET` | `/api/public/packages/{vendor}/{name}` | Version requirements, release dates, archive references and the latest runtime dependencies and PSR-4 mappings |
 | `GET` | `/api/public/checksums/{vendor}/{name}/{version}` | Public XXH128 file manifest with one-year immutable caching |
 
 ### Admin Endpoints (Bearer `API_TOKEN` auth)
@@ -190,7 +191,9 @@ Vitest simulates cache hits. To verify edge caching on staging, repeat an author
 
 ### Usage with Composer
 
-Add the mirror as a repository in your `composer.json` (or `auth.json`):
+For private packages, open [My Shops in Shopmon](https://shopmon.fos.gg/app/shops), edit your shop, and add your Shopware store token under **Packages Tokens**. Shopmon then shows the Composer configuration for your shop. Public packages need no token.
+
+Replace `packages.shopware.com` with the mirror in your `composer.json`:
 
 ```json
 {
@@ -203,7 +206,7 @@ Add the mirror as a repository in your `composer.json` (or `auth.json`):
 }
 ```
 
-For private packages, authenticate using a registered token:
+For private packages, authenticate with the token you registered in Shopmon.
 
 ```bash
 composer config --auth bearer.packages.fos.gg <your-token>

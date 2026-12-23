@@ -1,66 +1,123 @@
 <script lang="ts">
-	import { buttonVariants } from "@/components/ui/button";
+	import { tick } from "svelte";
+	import { ExternalLinkIcon } from "@lucide/svelte";
+	import SyncStatus from "@/components/SyncStatus.svelte";
+	import { fetchPackages, type PublicPackageListing } from "@/lib/api";
 	import { getCurrentPath } from "@/lib/router.svelte";
 	import HomeView from "./views/HomeView.svelte";
 	import PackageDetailView from "./views/PackageDetailView.svelte";
+	import SearchView from "./views/SearchView.svelte";
 
-	const packageMatch = $derived(
-		getCurrentPath().match(/^\/package\/([^/]+)\/([^/]+)\/?$/),
-	);
+	const github = "https://github.com/FriendsOfShopware/shopmon-packages";
+	const path = $derived(getCurrentPath());
+	const packageMatch = $derived(path.match(/^\/package\/([^/]+)\/([^/]+)\/?$/));
 	function decodePackageName(match: RegExpMatchArray): string | null {
 		try {
-			return `${decodeURIComponent(match[1])}/${decodeURIComponent(match[2])}`;
+			const parts = match.slice(1).map(decodeURIComponent);
+			if (parts.some((part) => /[/\\?#]/.test(part))) return null;
+			return parts.join("/");
 		} catch {
 			return null;
 		}
 	}
 
 	const packageName = $derived(packageMatch ? decodePackageName(packageMatch) : null);
-	const invalidPackageLink = $derived(packageMatch !== null && packageName === null);
+	const search = $derived(path === "/search" || path === "/search/");
+	let listing = $state.raw<PublicPackageListing | null>(null);
+	let error = $state(false);
+	let lastSyncedAt = $state<number | null>(null);
+	let loading = false;
+
+	async function load() {
+		if (loading) return;
+		loading = true;
+		error = false;
+		try {
+			listing = await fetchPackages();
+			lastSyncedAt = listing.lastSyncedAt;
+		} catch {
+			error = true;
+		} finally {
+			loading = false;
+		}
+
+		// The directory above the sponsors can grow once the results replace the skeleton.
+		const sponsors = document.getElementById("sponsors");
+		if (
+			location.hash === "#sponsors" &&
+			sponsors &&
+			sponsors.getBoundingClientRect().top < innerHeight
+		) {
+			await tick();
+			sponsors.scrollIntoView();
+		}
+	}
+
+	$effect(() => {
+		if (!packageMatch && !listing) load();
+	});
 </script>
 
-<div class="flex min-h-screen flex-col border-t-2 border-t-primary">
-	<header class="mx-auto flex w-full max-w-4xl items-center justify-between px-4 py-5 sm:px-6">
-		<a href="/" class="font-display text-base font-semibold tracking-tight">
-			packages<span class="text-primary">.fos.gg</span>
-		</a>
-		<a
-			href="https://github.com/FriendsOfShopware/shopmon-packages"
-			class={buttonVariants({ variant: "ghost", size: "sm" })}>GitHub</a
-		>
+<svelte:head>
+	<title
+		>{packageName ?? (search ? "Search Packages" : "Shopware package mirror")} — packages.fos.gg</title
+	>
+</svelte:head>
+
+<div class="flex min-h-screen flex-col">
+	<header class="sticky top-0 z-30 border-b bg-card">
+		<div class="page-width flex h-16 items-center justify-between gap-4">
+			<div class="flex items-center gap-5 lg:gap-8">
+				<a href="/" class="title tracking-tight">packages.<span class="text-brand">fos.gg</span></a>
+				<nav
+					aria-label="Primary"
+					class="label hidden items-center gap-6 text-muted-foreground md:flex"
+				>
+					<a href="/#packages" class="text-primary">Packages</a>
+					<a href="/#why-mirror" class="hover:text-foreground">Why Mirror</a>
+					<a href="/#sponsors" class="hover:text-foreground">Sponsors</a>
+				</nav>
+			</div>
+			<div class="flex items-center gap-4">
+				{#if lastSyncedAt}<SyncStatus timestamp={lastSyncedAt} />{/if}
+				<a href="/#packages" class="label text-primary md:hidden">Packages</a>
+				<a href={github} class="label inline-flex items-center gap-1 hover:text-primary">
+					GitHub <ExternalLinkIcon class="size-4" />
+				</a>
+			</div>
+		</div>
 	</header>
 
-	<main class="mx-auto w-full max-w-4xl flex-1 px-4 pb-24 sm:px-6">
+	<main class="flex-1">
 		{#if packageName}
 			{#key packageName}
-				<PackageDetailView {packageName} />
+				<PackageDetailView {packageName} onsync={(time) => (lastSyncedAt = time)} />
 			{/key}
-		{:else if invalidPackageLink}
-			<div class="mt-8 rounded-xl border border-border bg-card px-6 py-16 text-center">
-				<p class="text-sm text-muted-foreground">This package link is invalid.</p>
-				<a
-					href="/"
-					class="mt-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground"
-					>All packages</a
-				>
+		{:else if packageMatch}
+			<div class="page-width py-8">
+				<div class="panel px-6 py-16 text-center">
+					<p class="text-muted-foreground">This package link is invalid.</p>
+					<a href="/#packages" class="mt-4 inline-block text-primary hover:underline">
+						All packages
+					</a>
+				</div>
 			</div>
+		{:else if search}
+			<SearchView {listing} {error} retry={load} />
 		{:else}
-			<HomeView />
+			<HomeView {listing} {error} retry={load} />
 		{/if}
 	</main>
 
-	<footer class="border-t border-border">
+	<footer class="border-t bg-card text-muted-foreground">
 		<div
-			class="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-2 px-4 py-6 text-xs text-muted-foreground sm:px-6"
+			class="page-width flex flex-col items-center justify-between gap-4 py-6 text-center sm:flex-row"
 		>
-			<span>
-				Maintained by
-				<a
-					href="https://friendsofshopware.com"
-					class="underline underline-offset-2 hover:text-foreground">FriendsOfShopware</a
-				>
-			</span>
-			<span>Not affiliated with shopware AG</span>
+			<p>
+				packages.<span class="font-bold text-brand">fos.gg</span> · Maintained by
+				<a href="https://friendsofshopware.com" class="hover:underline">FriendsOfShopware</a>
+			</p>
+			<a href={github} class="label hover:text-foreground">GitHub</a>
 		</div>
 	</footer>
 </div>
