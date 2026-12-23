@@ -6,9 +6,13 @@ history.scrollRestoration = "manual";
 
 let scrollFrame: number | undefined;
 let restoringScroll = false;
+let restoreToken = 0;
+
 const cancelRestore = () => {
+	restoreToken++;
 	restoringScroll = false;
 };
+
 window.addEventListener("wheel", cancelRestore, { passive: true });
 window.addEventListener("touchstart", cancelRestore, { passive: true });
 window.addEventListener(
@@ -26,13 +30,17 @@ window.addEventListener(
 );
 
 async function onPopState(event: PopStateEvent) {
+	const token = ++restoreToken;
 	restoringScroll = true;
 	currentPath = window.location.pathname;
 	const scrollY = (event.state as { scrollY?: number } | null)?.scrollY ?? 0;
 	await tick();
+	if (token !== restoreToken) {
+		return;
+	}
 	const deadline = performance.now() + 2000;
 	const restore = () => {
-		if (!restoringScroll) {
+		if (token !== restoreToken) {
 			return;
 		}
 		window.scrollTo(0, scrollY);
@@ -75,15 +83,10 @@ export function getCurrentPath(): string {
 }
 
 export function navigate(href: string): void {
+	cancelRestore();
 	const url = new URL(href, window.location.origin);
 	window.history.replaceState({ ...history.state, scrollY: window.scrollY }, "");
 	window.history.pushState({}, "", url.pathname + url.search + url.hash);
-	restoringScroll = true;
 	currentPath = url.pathname;
 	window.scrollTo(0, 0);
-	requestAnimationFrame(() => {
-		requestAnimationFrame(() => {
-			restoringScroll = false;
-		});
-	});
 }
