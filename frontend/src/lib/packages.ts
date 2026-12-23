@@ -1,5 +1,13 @@
 import type { PublicPackage } from "./api";
 
+export function composerRequireCommand(name: string, version?: string) {
+	const release = version?.match(/^v?(\d+)\.(\d+)\.(\d+)(?:\.\d+)?$/i);
+	if (!release || release[1] === "0") return `composer require ${name}`;
+
+	// Windows Command Prompt consumes an unquoted caret as an escape character.
+	return `composer require "${name}:^${release[1]}.${release[2]}"`;
+}
+
 export function versionCount(pkg: PublicPackage) {
 	return `${pkg.versions.length.toLocaleString("en-US")} ${pkg.versions.length === 1 ? "version" : "versions"}`;
 }

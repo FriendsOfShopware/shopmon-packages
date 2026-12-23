@@ -1,6 +1,27 @@
 import { describe, expect, it } from "vitest";
 import type { PublicPackage } from "../frontend/src/lib/api";
-import { filterPackages, searchPackages } from "../frontend/src/lib/packages";
+import {
+  composerRequireCommand,
+  filterPackages,
+  searchPackages,
+} from "../frontend/src/lib/packages";
+
+describe("Composer install commands", () => {
+  it("quotes the entire package argument to preserve the caret in cmd.exe", () => {
+    expect(composerRequireCommand("store/plugin", "1.2.7")).toBe(
+      'composer require "store/plugin:^1.2"',
+    );
+    expect(composerRequireCommand("store/plugin", "v2.10.3.0")).toBe(
+      'composer require "store/plugin:^2.10"',
+    );
+  });
+
+  it("keeps commands without a stable constraint unchanged", () => {
+    for (const version of [undefined, "dev-main", "0.3.1", "1.2.0-rc1"]) {
+      expect(composerRequireCommand("store/plugin", version)).toBe("composer require store/plugin");
+    }
+  });
+});
 
 const plugin: PublicPackage = {
   name: "store/tools",

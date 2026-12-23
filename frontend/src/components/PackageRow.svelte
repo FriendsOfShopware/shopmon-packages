@@ -2,7 +2,7 @@
 	import { ChevronRightIcon } from "@lucide/svelte";
 	import { Badge } from "@/components/ui/badge";
 	import type { PublicPackage } from "@/lib/api";
-	import { versionCount } from "@/lib/packages";
+	import { composerRequireCommand, versionCount } from "@/lib/packages";
 	import CopyButton from "./CopyButton.svelte";
 
 	let { pkg, isNew }: { pkg: PublicPackage; isNew: boolean } = $props();
@@ -25,7 +25,7 @@
 		<Badge class="max-w-[40%] shrink-0">{pkg.latestVersion}</Badge>
 	</a>
 	<CopyButton
-		text={`composer require ${pkg.name}`}
+		text={composerRequireCommand(pkg.name)}
 		label={`Copy composer require for ${pkg.name}`}
 	/>
 	<a

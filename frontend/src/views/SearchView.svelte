@@ -7,6 +7,7 @@
 	import { Badge } from "@/components/ui/badge";
 	import type { PublicPackageListing } from "@/lib/api";
 	import {
+		composerRequireCommand,
 		filterPackages,
 		releaseDate,
 		searchPackages,
@@ -189,7 +190,7 @@
 								variant="outline"
 								caption="Copy require"
 								label={`Copy composer require for ${pkg.name}`}
-								text={`composer require ${pkg.name}`}
+								text={composerRequireCommand(pkg.name)}
 							/>
 						</div>
 						<div class="mono-sm flex flex-wrap items-center gap-2 pt-1 text-muted-foreground">

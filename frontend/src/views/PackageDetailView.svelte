@@ -10,7 +10,7 @@
 	import VersionTable from "@/components/VersionTable.svelte";
 	import { fetchPackageDetail, type PackageDetail } from "@/lib/api";
 	import { mirrorUrl } from "@/lib/mirror";
-	import { releaseDate } from "@/lib/packages";
+	import { composerRequireCommand, releaseDate } from "@/lib/packages";
 
 	let {
 		packageName,
@@ -35,11 +35,7 @@
 	const namespaces = $derived(detail?.psr4 ?? {});
 	const count = $derived(Object.keys(requirements).length);
 
-	const requireCommand = $derived.by(() => {
-		const release = detail?.latestVersion.match(/^v?(\d+)\.(\d+)\.(\d+)(?:\.\d+)?$/i);
-		const constraint = release && release[1] !== "0" ? `:^${release[1]}.${release[2]}` : "";
-		return `composer require ${packageName}${constraint}`;
-	});
+	const requireCommand = $derived(composerRequireCommand(packageName, detail?.latestVersion));
 
 	const homepage = $derived.by(() => {
 		const value = detail?.homepage;
