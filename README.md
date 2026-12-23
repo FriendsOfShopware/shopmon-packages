@@ -9,12 +9,12 @@ A Cloudflare Worker that mirrors and caches Shopware store packages, allowing mu
 - **Composer-Compatible** - Serves a Composer repository API (`packages.json`, `/p2/` metadata, `/download/` endpoints)
 - **Automatic Sync** - Hourly cron trigger keeps packages up to date via Cloudflare Queues
 - **Admin API** - Manage tokens via a separate admin API secured with a static API token
-- **Public Package Browser** - A Vue frontend at `/` lists all mirrored packages and versions
+- **Public Package Browser** - A Svelte frontend at `/` lists all mirrored packages and versions
 
 ## Architecture
 
 - **Runtime**: Cloudflare Workers (Hono)
-- **Frontend**: Vue 3 + Vite + shadcn-vue, served as Worker static assets from `frontend/dist`
+- **Frontend**: Svelte 5 + Vite + Tailwind CSS, served as Worker static assets from `frontend/dist`
 - **Database**: Cloudflare D1 (SQLite) via Drizzle ORM
 - **Storage**: Cloudflare R2
 - **Queue**: Cloudflare Queues for background sync and downloads
