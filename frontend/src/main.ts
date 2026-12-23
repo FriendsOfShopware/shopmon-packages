@@ -1,6 +1,7 @@
-import { createApp } from "vue";
-import App from "./App.vue";
-import { router } from "./router";
+import { mount } from "svelte";
+import App from "./App.svelte";
 import "./style.css";
 
-createApp(App).use(router).mount("#app");
+export default mount(App, {
+	target: document.getElementById("app")!,
+});
